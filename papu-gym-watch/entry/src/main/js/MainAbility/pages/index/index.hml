@@ -1,0 +1,4 @@
+<div class="container">
+    <input type="button" value="Probar API" class="btn" onclick="testApi"></input>
+    <text class="status">{{ statusText }}</text>
+</div>

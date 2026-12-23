@@ -1,0 +1,56 @@
+{
+  "app": {
+    "signingConfigs": [
+      {
+        "name": "default",
+        "type": "HarmonyOS",
+        "material": {
+          "storeFile": "C:/Users/Berry/asdasd.p12",
+          "storePassword": "0000001972D87F152FD8385A9804D435203EF29E988BE870A1EC49BB6FFE832D8359AC888DB7127D33",
+          "keyAlias": "asdasd",
+          "keyPassword": "00000019290E32892A695D8A9F6CFE2B599E007D2C324C91CDF8C4877EAE81F0B591DEBE8A27FF436B",
+          "signAlg": "SHA256withECDSA",
+          "profile": "C:/Users/Berry/Downloads/PapuGymProfileDebug.p7b",
+          "certpath": "C:/Users/Berry/Downloads/asdasd.cer"
+        }
+      }
+    ],
+    "products": [
+      {
+        "name": "default",
+        "signingConfig": "default",
+        "targetSdkVersion": "6.1.1(24)",
+        "compatibleSdkVersion": "5.0.0(12)",
+        "runtimeOS": "HarmonyOS",
+        "buildOption": {
+          "strictMode": {
+            "caseSensitiveCheck": true,
+            "useNormalizedOHMUrl": false
+          }
+        }
+      }
+    ],
+    "buildModeSet": [
+      {
+        "name": "debug",
+      },
+      {
+        "name": "release"
+      }
+    ]
+  },
+  "modules": [
+    {
+      "name": "entry",
+      "srcPath": "./entry",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "default"
+          ]
+        }
+      ]
+    }
+  ]
+}
