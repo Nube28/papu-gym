@@ -105,3 +105,20 @@ data class ExerciseHistoryDto(
     val best10RmKg: Double?,
     val sessions: List<ExerciseSessionHistoryDto> = emptyList()
 )
+
+data class AnalyticsSetRowDto(
+    val setId: Long,
+    val sessionId: Long,
+    val sessionDate: String?,
+    val routineDayName: String?,
+    val exerciseId: Long,
+    val exerciseName: String,
+    val muscleGroup: String,
+    val isAssisted: Boolean,
+    val setNumber: Int,
+    val isWarmup: Boolean,
+    val weightKg: Double,
+    val reps: Int,
+    val estimated10RmKg: Double?,
+    val sessionNotes: String?
+)

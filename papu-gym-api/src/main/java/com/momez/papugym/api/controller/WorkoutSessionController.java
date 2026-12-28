@@ -45,6 +45,12 @@ public class WorkoutSessionController {
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
+    @GetMapping("/{id}")
+    @Operation(summary = "Obtiene el detalle completo y series de una sesión específica")
+    public SessionResponse getSessionById(@PathVariable Long id) {
+        return workoutSessionService.getSessionById(id);
+    }
+
     @GetMapping
     @Operation(summary = "Lista sesiones en un rango de fechas para el calendario semanal e historial")
     public List<SessionSummaryResponse> listSessions(

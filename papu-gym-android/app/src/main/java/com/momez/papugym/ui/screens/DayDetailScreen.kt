@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.momez.papugym.data.local.RoutineDayExerciseEntity
+import com.momez.papugym.ui.components.ExerciseIcon
 import com.momez.papugym.ui.theme.PapuBg
 import com.momez.papugym.ui.theme.PapuCard
 import com.momez.papugym.ui.theme.PapuDivider
@@ -159,21 +160,12 @@ private fun FlatDayExerciseRow(
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Cuadrito compacto de grupo muscular (en lugar de fotos pesadas)
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (exercise.isAssisted) PapuOchreDark else PapuCard)
-        ) {
-            Text(
-                text = muscleTag(exercise.muscleGroup),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (exercise.isAssisted) PapuOchre else PapuSageLight
-            )
-        }
+        // Icono vectorial personalizado por ejercicio
+        ExerciseIcon(
+            exerciseName = exercise.exerciseName,
+            isAssisted = exercise.isAssisted,
+            size = 44.dp
+        )
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(

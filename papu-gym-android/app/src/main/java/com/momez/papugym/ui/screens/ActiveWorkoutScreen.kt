@@ -1,6 +1,9 @@
 package com.momez.papugym.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +22,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,10 +46,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.momez.papugym.data.local.RoutineDayExerciseEntity
 import com.momez.papugym.data.remote.WorkoutSetDto
+import com.momez.papugym.ui.components.ExerciseIcon
 import com.momez.papugym.ui.components.PickerMode
 import com.momez.papugym.ui.components.QuickValuePickerOverlay
 import com.momez.papugym.ui.theme.PapuBg
@@ -74,6 +84,8 @@ import com.momez.papugym.ui.viewmodel.ActiveWorkoutUiState
 import com.momez.papugym.ui.viewmodel.PlannedSetRow
 import com.momez.papugym.ui.viewmodel.RestTimerState
 import com.momez.papugym.util.WorkoutMath
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private data class ActivePickerRequest(
@@ -89,9 +101,9 @@ fun ActiveWorkoutScreen(
     onSelectExercise: (Int) -> Unit,
     onUpdateRowWeight: (PlannedSetRow, Double) -> Unit,
     onUpdateRowReps: (PlannedSetRow, Int) -> Unit,
-    onAddWarmup: () -> Unit,
-    onAddExtraSet: () -> Unit,
-    onCompleteRow: (PlannedSetRow) -> Unit,
+    onAddWarmup: (Long) -> Unit,
+    onAddExtraSet: (Long) -> Unit,
+    onCompleteRow: (RoutineDayExerciseEntity, PlannedSetRow) -> Unit,
     onOpenExerciseHistory: (Long) -> Unit,
     onStartManualTimer: () -> Unit,
     onAdjustRestTimer: (Int) -> Unit,
@@ -101,7 +113,41 @@ fun ActiveWorkoutScreen(
     var showFinishDialog by remember { mutableStateOf(false) }
     var activePicker by remember { mutableStateOf<ActivePickerRequest?>(null) }
 
-    val selectedExercise = state.selectedExercise
+    val coroutineScope = rememberCoroutineScope()
+    val stripListState = rememberLazyListState()
+    val pageCount = state.exercises.size
+    val pagerState = rememberPagerState(
+        initialPage = state.selectedExerciseIndex.coerceIn(0, (pageCount - 1).coerceAtLeast(0)),
+        pageCount = { pageCount }
+    )
+
+    // Sincronizar swipe del HorizontalPager -> ViewModel + carrusel superior
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }
+            .distinctUntilChanged()
+            .collect { page ->
+                if (page != state.selectedExerciseIndex && page in state.exercises.indices) {
+                    onSelectExercise(page)
+                }
+                if (page in state.exercises.indices) {
+                    stripListState.animateScrollToItem(page)
+                }
+            }
+    }
+
+    // Sincronizar auto-avance (3/3) o selección del ViewModel -> HorizontalPager con slide natural (~360ms)
+    LaunchedEffect(state.selectedExerciseIndex, pageCount) {
+        if (pageCount > 0) {
+            val target = state.selectedExerciseIndex.coerceIn(0, pageCount - 1)
+            if (pagerState.currentPage != target) {
+                pagerState.animateScrollToPage(
+                    page = target,
+                    animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)
+                )
+            }
+            stripListState.animateScrollToItem(target)
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -122,192 +168,189 @@ fun ActiveWorkoutScreen(
                     .padding(innerPadding)
                     .statusBarsPadding()
             ) {
-                // Barra superior minimalista
+                // Barra superior ultra compacta
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .height(44.dp)
+                        .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onBack) {
+                        IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "Volver",
-                                tint = PapuTextPrimary
+                                tint = PapuTextPrimary,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-                        Column {
+                        Text(
+                            text = state.dayName,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = PapuTextPrimary
+                        )
+                        if (state.pendingSyncCount > 0) {
+                            Spacer(Modifier.width(8.dp))
                             Text(
-                                text = state.dayName,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = PapuTextPrimary
+                                text = "${state.pendingSyncCount} offline",
+                                fontSize = 11.sp,
+                                color = PapuOchre
                             )
-                            if (state.pendingSyncCount > 0) {
-                                Text(
-                                    text = "${state.pendingSyncCount} offline",
-                                    fontSize = 11.sp,
-                                    color = PapuOchre
-                                )
-                            }
                         }
                     }
 
                     Text(
                         text = "Terminar",
                         color = PapuCoral,
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .clickable(enabled = !state.isFinishing) { showFinishDialog = true }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
 
-                // Carrusel horizontal de ejercicios (igual que las miniaturas superiores de Alpha Progression)
-                ExerciseSwitcherStrip(
-                    exercises = state.exercises,
-                    selectedIndex = state.selectedExerciseIndex,
-                    doneWorkingByExerciseId = state.doneWorkingByExerciseId,
-                    onSelect = onSelectExercise
-                )
+                // Tira horizontal limpia de tus íconos dibujados + barrita fina debajo (sin tapar el ícono)
+                LazyRow(
+                    state = stripListState,
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(state.exercises, key = { _, ex -> ex.id }) { index, ex ->
+                        val selected = index == pagerState.currentPage
+                        val done = state.doneWorkingByExerciseId[ex.exerciseId] ?: 0
+                        val targetSets = ex.targetSets.coerceAtLeast(1)
+                        val progressFraction = (done.toFloat() / targetSets.toFloat()).coerceIn(0f, 1f)
+                        val finished = done >= targetSets
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .width(52.dp)
+                                .clickable {
+                                    onSelectExercise(index)
+                                    coroutineScope.launch {
+                                        pagerState.animateScrollToPage(
+                                            page = index,
+                                            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)
+                                        )
+                                    }
+                                }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(50.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .border(
+                                        width = if (selected) 1.5.dp else 0.dp,
+                                        color = if (selected) PapuSageLight else Color.Transparent,
+                                        shape = RoundedCornerShape(11.dp)
+                                    )
+                            ) {
+                                ExerciseIcon(
+                                    exerciseName = ex.exerciseName,
+                                    isAssisted = ex.isAssisted,
+                                    size = 50.dp,
+                                    containerColor = when {
+                                        selected -> PapuCardElevated
+                                        finished -> PapuSageMuted
+                                        else -> PapuCard
+                                    }
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .width(40.dp)
+                                    .height(3.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(PapuCardElevated)
+                            ) {
+                                if (progressFraction > 0f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(progressFraction)
+                                            .height(3.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(if (finished) PapuSageLight else PapuSage)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
 
                 if (state.feedbackMessage != null) {
                     Surface(
                         color = PapuOchreDark,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 6.dp)
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = state.feedbackMessage,
                             color = PapuOchre,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         )
                     }
                 }
 
-                if (selectedExercise != null) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        // Encabezado del ejercicio activo
-                        item {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                Text(
-                                    text = selectedExercise.exerciseName,
-                                    fontSize = 20.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = PapuSageLight
-                                )
-                                Spacer(Modifier.height(3.dp))
-                                val assistedText = if (selectedExercise.isAssisted) " · Asistido" else ""
-                                Text(
-                                    text = "${selectedExercise.muscleGroup} · ${selectedExercise.targetSets}×${selectedExercise.targetReps} reps$assistedText",
-                                    fontSize = 13.sp,
-                                    color = PapuTextSecondary
-                                )
-                                Spacer(Modifier.height(12.dp))
-                                Surface(
-                                    color = PapuCard,
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.clickable(onClick = onAddWarmup)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Add,
-                                            contentDescription = null,
-                                            tint = PapuTextSecondary,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Spacer(Modifier.width(5.dp))
-                                        Text(
-                                            text = "Warm-up set",
-                                            fontSize = 12.sp,
-                                            color = PapuTextSecondary,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    }
+                // Cuerpo deslizable con un dedo (HorizontalPager) — vista compacta que cabe sin scroll
+                if (pageCount > 0) {
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) { page ->
+                        val exercise = state.exercises[page]
+                        val rows = state.rowsByExerciseId[exercise.exerciseId].orEmpty()
+                        val prevSets = state.previousSetsByExerciseId[exercise.exerciseId].orEmpty()
+                        val prevDate = state.previousDateByExerciseId[exercise.exerciseId]
+
+                        CompactExercisePage(
+                            exercise = exercise,
+                            dayName = state.dayName,
+                            pageIndex = page,
+                            totalPages = pageCount,
+                            rows = rows,
+                            previousDateIso = prevDate,
+                            previousSets = prevSets,
+                            onAddWarmup = { onAddWarmup(exercise.exerciseId) },
+                            onAddExtraSet = { onAddExtraSet(exercise.exerciseId) },
+                            onTapWeight = { row ->
+                                if (!row.completed) {
+                                    activePicker = ActivePickerRequest(
+                                        row = row,
+                                        mode = PickerMode.WEIGHT,
+                                        allowNegative = exercise.isAssisted
+                                    )
                                 }
-                            }
-                        }
-
-                        // Encabezado de tabla (# | KG | REPS | 10RM | ✓)
-                        item {
-                            SetTableHeaderRow()
-                        }
-
-                        // Filas de series
-                        itemsIndexed(state.rowsForSelected, key = { _, row -> row.rowKey }) { _, row ->
-                            SetTableRow(
-                                row = row,
-                                onTapWeight = {
-                                    if (!row.completed) {
-                                        activePicker = ActivePickerRequest(
-                                            row = row,
-                                            mode = PickerMode.WEIGHT,
-                                            allowNegative = selectedExercise.isAssisted
-                                        )
-                                    }
-                                },
-                                onTapReps = {
-                                    if (!row.completed) {
-                                        activePicker = ActivePickerRequest(
-                                            row = row,
-                                            mode = PickerMode.REPS,
-                                            allowNegative = false
-                                        )
-                                    }
-                                },
-                                onTapCheck = { onCompleteRow(row) }
-                            )
-                        }
-
-                        // Botón discreto para añadir serie adicional
-                        item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.Start
-                            ) {
-                                Text(
-                                    text = "+ Agregar serie",
-                                    color = PapuTextSecondary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable(onClick = onAddExtraSet)
-                                        .padding(vertical = 6.dp, horizontal = 4.dp)
-                                )
-                            }
-                        }
-
-                        // Bloque "Sesión anterior" tocable (igual al recuadro de Alpha Progression)
-                        item {
-                            Spacer(Modifier.height(6.dp))
-                            PreviousSessionTableCard(
-                                dateIso = state.previousDateForSelected,
-                                dayName = state.dayName,
-                                sets = state.previousSetsForSelected,
-                                onClick = { onOpenExerciseHistory(selectedExercise.exerciseId) }
-                            )
-                        }
+                            },
+                            onTapReps = { row ->
+                                if (!row.completed) {
+                                    activePicker = ActivePickerRequest(
+                                        row = row,
+                                        mode = PickerMode.REPS,
+                                        allowNegative = false
+                                    )
+                                }
+                            },
+                            onTapCheck = { row -> onCompleteRow(exercise, row) },
+                            onOpenHistory = { onOpenExerciseHistory(exercise.exerciseId) }
+                        )
                     }
                 }
             }
         }
 
-        // Overlay propio de selector rápido + teclado numérico (KG o REPS)
         val picker = activePicker
         if (picker != null) {
             QuickValuePickerOverlay(
@@ -339,68 +382,128 @@ fun ActiveWorkoutScreen(
 }
 
 @Composable
-private fun ExerciseSwitcherStrip(
-    exercises: List<RoutineDayExerciseEntity>,
-    selectedIndex: Int,
-    doneWorkingByExerciseId: Map<Long, Int>,
-    onSelect: (Int) -> Unit
+private fun CompactExercisePage(
+    exercise: RoutineDayExerciseEntity,
+    dayName: String,
+    pageIndex: Int,
+    totalPages: Int,
+    rows: List<PlannedSetRow>,
+    previousDateIso: String?,
+    previousSets: List<WorkoutSetDto>,
+    onAddWarmup: () -> Unit,
+    onAddExtraSet: () -> Unit,
+    onTapWeight: (PlannedSetRow) -> Unit,
+    onTapReps: (PlannedSetRow) -> Unit,
+    onTapCheck: (PlannedSetRow) -> Unit,
+    onOpenHistory: () -> Unit
 ) {
-    LazyRow(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        itemsIndexed(exercises, key = { _, ex -> ex.id }) { index, ex ->
-            val selected = index == selectedIndex
-            val done = doneWorkingByExerciseId[ex.exerciseId] ?: 0
-            val finished = done >= ex.targetSets
-
-            Surface(
-                color = when {
-                    selected -> PapuCardElevated
-                    finished -> PapuSageMuted
-                    else -> PapuCard
-                },
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .width(96.dp)
-                    .height(54.dp)
-                    .clickable { onSelect(index) }
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 9.dp, vertical = 7.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
+        // Encabezado compacto: título + meta + botón Warm-up en 2 líneas
+        item {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "${index + 1}",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (selected) PapuSageLight else PapuTextTertiary
-                        )
-                        Text(
-                            text = "$done/${ex.targetSets}",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (finished) PapuSageLight else PapuTextSecondary
-                        )
-                    }
                     Text(
-                        text = ex.exerciseName,
-                        fontSize = 11.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (selected) PapuTextPrimary else PapuTextSecondary,
+                        text = exercise.exerciseName,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = PapuSageLight,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "${pageIndex + 1}/$totalPages",
+                        fontSize = 12.sp,
+                        color = PapuTextTertiary
                     )
                 }
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    val assisted = if (exercise.isAssisted) " · Asistido" else ""
+                    Text(
+                        text = "${exercise.muscleGroup} · ${exercise.targetSets}×${exercise.targetReps}$assisted",
+                        fontSize = 12.sp,
+                        color = PapuTextSecondary
+                    )
+                    Surface(
+                        color = PapuCard,
+                        shape = RoundedCornerShape(7.dp),
+                        modifier = Modifier.clickable(onClick = onAddWarmup)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = null,
+                                tint = PapuTextSecondary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(Modifier.width(3.dp))
+                            Text(
+                                text = "Warm-up",
+                                fontSize = 11.sp,
+                                color = PapuTextSecondary,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
             }
+        }
+
+        // Encabezado de tabla (# | KG | REPS | 10RM | ✓)
+        item {
+            SetTableHeaderRow()
+        }
+
+        // Filas compactas de series
+        itemsIndexed(rows, key = { _, row -> row.rowKey }) { _, row ->
+            SetTableRow(
+                row = row,
+                onTapWeight = { onTapWeight(row) },
+                onTapReps = { onTapReps(row) },
+                onTapCheck = { onTapCheck(row) }
+            )
+        }
+
+        // Botón discreto + serie
+        item {
+            Text(
+                text = "+ Agregar serie",
+                color = PapuTextTertiary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClick = onAddExtraSet)
+                    .padding(vertical = 3.dp, horizontal = 4.dp)
+            )
+        }
+
+        // Bloque "Sesión anterior" compacto visible sin scrollear
+        item {
+            Spacer(Modifier.height(4.dp))
+            PreviousSessionTableCard(
+                dateIso = previousDateIso,
+                dayName = dayName,
+                sets = previousSets,
+                onClick = onOpenHistory
+            )
         }
     }
 }
@@ -413,11 +516,11 @@ private fun SetTableHeaderRow() {
             .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("#", fontSize = 12.sp, color = PapuTextTertiary, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(34.dp))
-        Text("KG", fontSize = 12.sp, color = PapuTextTertiary, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-        Text("REPS", fontSize = 12.sp, color = PapuTextTertiary, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-        Text("10RM", fontSize = 12.sp, color = PapuTextTertiary, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.width(62.dp))
-        Spacer(Modifier.width(56.dp))
+        Text("#", fontSize = 11.sp, color = PapuTextTertiary, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(30.dp))
+        Text("KG", fontSize = 11.sp, color = PapuTextTertiary, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+        Text("REPS", fontSize = 11.sp, color = PapuTextTertiary, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+        Text("10RM", fontSize = 11.sp, color = PapuTextTertiary, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.width(56.dp))
+        Spacer(Modifier.width(50.dp))
     }
 }
 
@@ -437,32 +540,30 @@ private fun SetTableRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 3.dp),
+            .padding(horizontal = 4.dp, vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Columna # (con pequeño punto indicador en la fila activa)
         Row(
-            modifier = Modifier.width(34.dp),
+            modifier = Modifier.width(30.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = row.label,
-                fontSize = 15.sp,
+                fontSize = 14.sp,
                 fontWeight = if (row.isActiveRow) FontWeight.Bold else FontWeight.Medium,
                 color = if (row.isWarmup) PapuOchre else textColor
             )
             if (row.isActiveRow) {
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(3.dp))
                 Box(
                     modifier = Modifier
-                        .size(6.dp)
+                        .size(5.dp)
                         .clip(CircleShape)
                         .background(PapuSageLight)
                 )
             }
         }
 
-        // Columna KG
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -475,7 +576,7 @@ private fun SetTableRow(
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(38.dp)
+                        .height(34.dp)
                         .clickable(onClick = onTapWeight)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -490,7 +591,7 @@ private fun SetTableRow(
             } else {
                 Text(
                     text = WorkoutMath.formatKg(row.weightKg),
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     color = textColor,
                     textAlign = TextAlign.Center,
@@ -498,12 +599,11 @@ private fun SetTableRow(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
                         .clickable(enabled = !row.completed, onClick = onTapWeight)
-                        .padding(vertical = 8.dp)
+                        .padding(vertical = 6.dp)
                 )
             }
         }
 
-        // Columna REPS
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -516,7 +616,7 @@ private fun SetTableRow(
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(38.dp)
+                        .height(34.dp)
                         .clickable(onClick = onTapReps)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -531,7 +631,7 @@ private fun SetTableRow(
             } else {
                 Text(
                     text = row.reps.toString(),
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     color = textColor,
                     textAlign = TextAlign.Center,
@@ -539,24 +639,22 @@ private fun SetTableRow(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
                         .clickable(enabled = !row.completed, onClick = onTapReps)
-                        .padding(vertical = 8.dp)
+                        .padding(vertical = 6.dp)
                 )
             }
         }
 
-        // Columna 10RM en vivo
         Text(
             text = row.estimated10RmKg?.let { WorkoutMath.formatKg(it) } ?: "—",
-            fontSize = 14.sp,
+            fontSize = 13.sp,
             color = PapuTextSecondary,
             textAlign = TextAlign.Center,
-            modifier = Modifier.width(62.dp)
+            modifier = Modifier.width(56.dp)
         )
 
-        // Columna acción ✓
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.width(56.dp)
+            modifier = Modifier.width(50.dp)
         ) {
             when {
                 row.completed && row.synced -> {
@@ -564,7 +662,7 @@ private fun SetTableRow(
                         imageVector = Icons.Default.Check,
                         contentDescription = "Completada",
                         tint = PapuSageLight,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
@@ -573,17 +671,17 @@ private fun SetTableRow(
                         imageVector = Icons.Default.CloudQueue,
                         contentDescription = "Guardada offline",
                         tint = PapuOchre,
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
                 row.isActiveRow -> {
                     Surface(
                         color = PapuSage,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(9.dp),
                         modifier = Modifier
-                            .width(48.dp)
-                            .height(36.dp)
+                            .width(44.dp)
+                            .height(34.dp)
                             .clickable(onClick = onTapCheck)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -591,14 +689,14 @@ private fun SetTableRow(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = "Guardar serie",
                                 tint = Color.White,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
                 }
 
                 else -> {
-                    Spacer(Modifier.size(20.dp))
+                    Spacer(Modifier.size(18.dp))
                 }
             }
         }
@@ -614,12 +712,12 @@ private fun PreviousSessionTableCard(
 ) {
     Surface(
         color = PapuCard,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -627,15 +725,15 @@ private fun PreviousSessionTableCard(
             ) {
                 val dateLabel = WorkoutMath.formatShortDate(dateIso)
                 Text(
-                    text = if (dateLabel.isNotBlank()) "$dateLabel · $dayName" else "Historial del ejercicio",
-                    fontSize = 13.sp,
+                    text = if (dateLabel.isNotBlank()) "$dateLabel · $dayName" else "Sesión anterior",
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = PapuTextSecondary
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Gráfica",
-                        fontSize = 12.sp,
+                        text = "Historial",
+                        fontSize = 11.sp,
                         color = PapuSageLight,
                         fontWeight = FontWeight.Medium
                     )
@@ -643,61 +741,61 @@ private fun PreviousSessionTableCard(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = null,
                         tint = PapuSageLight,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                 }
             }
 
             if (sets.isEmpty()) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Sin sesiones previas registradas todavía.",
-                    fontSize = 13.sp,
+                    text = "Sin sesiones previas registradas.",
+                    fontSize = 12.sp,
                     color = PapuTextTertiary
                 )
             } else {
-                Spacer(Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Text("#", fontSize = 11.sp, color = PapuTextTertiary, modifier = Modifier.width(34.dp))
-                    Text("KG", fontSize = 11.sp, color = PapuTextTertiary, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                    Text("REPS", fontSize = 11.sp, color = PapuTextTertiary, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                    Text("10RM", fontSize = 11.sp, color = PapuTextTertiary, textAlign = TextAlign.End, modifier = Modifier.width(64.dp))
-                }
                 Spacer(Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Text("#", fontSize = 10.sp, color = PapuTextTertiary, modifier = Modifier.width(28.dp))
+                    Text("KG", fontSize = 10.sp, color = PapuTextTertiary, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    Text("REPS", fontSize = 10.sp, color = PapuTextTertiary, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    Text("10RM", fontSize = 10.sp, color = PapuTextTertiary, textAlign = TextAlign.End, modifier = Modifier.width(56.dp))
+                }
+                Spacer(Modifier.height(3.dp))
                 sets.forEach { s ->
                     val est = WorkoutMath.estimate10Rm(s.weightKg, s.reps)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 3.dp),
+                            .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = if (s.isWarmup) "W" else s.setNumber.toString(),
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             color = if (s.isWarmup) PapuOchre else PapuTextTertiary,
-                            modifier = Modifier.width(34.dp)
+                            modifier = Modifier.width(28.dp)
                         )
                         Text(
                             text = WorkoutMath.formatKg(s.weightKg),
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             color = PapuTextSecondary,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = s.reps.toString(),
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             color = PapuTextSecondary,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = est?.let { WorkoutMath.formatKg(it) } ?: "—",
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             color = PapuTextSecondary,
                             textAlign = TextAlign.End,
-                            modifier = Modifier.width(64.dp)
+                            modifier = Modifier.width(56.dp)
                         )
                     }
                 }
@@ -720,14 +818,14 @@ private fun RestTimerFooter(
             .fillMaxWidth()
             .background(PapuBg)
             .navigationBarsPadding()
-            .padding(vertical = 12.dp, horizontal = 18.dp)
+            .padding(vertical = 8.dp, horizontal = 16.dp)
     ) {
         if (!timer.running) {
             Surface(
                 color = PapuCard,
                 shape = CircleShape,
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(44.dp)
                     .clickable(onClick = onStartManual)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -735,7 +833,7 @@ private fun RestTimerFooter(
                         imageVector = Icons.Default.Timer,
                         contentDescription = "Iniciar descanso",
                         tint = PapuTextSecondary,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -754,18 +852,17 @@ private fun RestTimerFooter(
                         color = PapuTextSecondary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                     )
                 }
 
-                // Pill verde salvia del temporizador (igual a Alpha Progression)
                 Surface(
                     color = PapuSage,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.clickable(onClick = onSkip)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -774,11 +871,11 @@ private fun RestTimerFooter(
                             tint = Color.White,
                             modifier = Modifier.size(18.dp)
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(7.dp))
                         Text(
                             text = WorkoutMath.formatTimer(timer.remainingSeconds),
                             color = Color.White,
-                            fontSize = 18.sp,
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -794,7 +891,7 @@ private fun RestTimerFooter(
                         color = PapuTextSecondary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                     )
                 }
             }

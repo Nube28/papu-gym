@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.momez.papugym.data.local.RoutineDayEntity
 import com.momez.papugym.data.local.RoutineDayExerciseEntity
 import com.momez.papugym.data.local.SessionEntity
+import com.momez.papugym.data.local.WorkoutSetEntity
 import com.momez.papugym.data.remote.ServerConfigStore
 import com.momez.papugym.data.repository.GymRepository
 import com.momez.papugym.data.repository.SyncState
@@ -21,6 +22,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 
 data class WeekDayCell(
@@ -28,13 +30,35 @@ data class WeekDayCell(
     val shortLabel: String,
     val dayOfMonth: Int,
     val isToday: Boolean,
-    val trained: Boolean
+    val trained: Boolean,
+    val sessions: List<SessionEntity> = emptyList()
 )
 
 data class DayCardItem(
     val day: RoutineDayEntity,
     val exerciseCount: Int,
+    val musclePreview: String,
+    val lastDoneLabel: String?
+)
+
+data class RecentSessionItem(
+    val session: SessionEntity,
+    val dateLabel: String,
+    val dayOfWeekLabel: String,
     val musclePreview: String
+)
+
+data class SessionDetailState(
+    val session: SessionEntity,
+    val isLoading: Boolean = true,
+    val groupedSets: List<SessionExerciseGroup> = emptyList()
+)
+
+data class SessionExerciseGroup(
+    val exerciseId: Long,
+    val exerciseName: String,
+    val isAssisted: Boolean,
+    val sets: List<WorkoutSetEntity>
 )
 
 data class ServerWakeupState(
@@ -51,8 +75,11 @@ data class ServerWakeupState(
 data class HomeUiState(
     val planName: String = "El papu plan",
     val weekCells: List<WeekDayCell> = emptyList(),
+    val selectedCalendarDate: LocalDate? = null,
     val days: List<DayCardItem> = emptyList(),
+    val recentSessions: List<RecentSessionItem> = emptyList(),
     val activeSession: SessionEntity? = null,
+    val inspectingSession: SessionDetailState? = null,
     val pendingSyncCount: Int = 0,
     val isRefreshing: Boolean = false,
     val statusBanner: String? = null,
@@ -71,10 +98,13 @@ class HomeViewModel(
     private val statusBanner = MutableStateFlow<String?>(null)
     private val isOffline = MutableStateFlow(false)
     private val wakeupState = MutableStateFlow(ServerWakeupState())
+    private val selectedCalendarDate = MutableStateFlow<LocalDate?>(null)
+    private val inspectingSession = MutableStateFlow<SessionDetailState?>(null)
     private val configRevision = MutableStateFlow(0)
 
     private var wakeupTimerJob: Job? = null
     private var healthPollJob: Job? = null
+    private var latestExerciseCatalog: Map<Long, RoutineDayExerciseEntity> = emptyMap()
 
     private val dbFlow = combine(
         repository.observeActivePlan(),
@@ -96,29 +126,71 @@ class HomeViewModel(
         StatusSnapshot(refreshing, banner, offline, wakeup)
     }
 
+    private val uiSelectionFlow = combine(
+        selectedCalendarDate,
+        inspectingSession,
+        repository.observePendingSyncCount()
+    ) { selDate, inspect, pending ->
+        SelectionSnapshot(selDate, inspect, pending)
+    }
+
     val uiState: StateFlow<HomeUiState> = combine(
         dbFlow,
-        repository.observePendingSyncCount(),
-        statusFlow
-    ) { snap, pendingCount, st ->
+        statusFlow,
+        uiSelectionFlow
+    ) { snap, st, sel ->
         val exercisesByDay = snap.allExercises.groupBy { it.routineDayId }
+        latestExerciseCatalog = snap.allExercises.associateBy { it.exerciseId }
+
+        val sessionsByDate = snap.allSessions
+            .mapNotNull { s -> parseLocalDate(s.startedAtIso)?.let { it to s } }
+            .groupBy({ it.first }, { it.second })
+
+        val lastDateByDayId = mutableMapOf<Long, LocalDate>()
+        for (s in snap.allSessions) {
+            val dId = s.routineDayId ?: continue
+            val d = parseLocalDate(s.startedAtIso) ?: continue
+            val prev = lastDateByDayId[dId]
+            if (prev == null || d.isAfter(prev)) {
+                lastDateByDayId[dId] = d
+            }
+        }
+
+        val today = LocalDate.now()
         val dayCards = snap.days.map { day ->
             val list = exercisesByDay[day.id].orEmpty()
             val muscles = list.map { it.muscleGroup }.distinct().take(3).joinToString(" · ")
+            val lastDone = lastDateByDayId[day.id]?.let { formatRelativeDone(it, today) }
             DayCardItem(
                 day = day,
                 exerciseCount = list.size,
-                musclePreview = muscles.ifBlank { "Sin ejercicios" }
+                musclePreview = muscles.ifBlank { "Sin ejercicios" },
+                lastDoneLabel = lastDone
             )
         }
 
-        val trainedDates = snap.allSessions.mapNotNull { parseLocalDate(it.startedAtIso) }.toSet()
+        val recent = snap.allSessions.take(6).map { s ->
+            val localDate = parseLocalDate(s.startedAtIso)
+            val muscles = s.routineDayId?.let { dId ->
+                exercisesByDay[dId].orEmpty().map { it.muscleGroup }.distinct().take(2).joinToString(" · ")
+            }.orEmpty()
+            RecentSessionItem(
+                session = s,
+                dateLabel = localDate?.let { formatDateShort(it) } ?: "",
+                dayOfWeekLabel = localDate?.let { spanishDayShort(it.dayOfWeek) } ?: "",
+                musclePreview = muscles
+            )
+        }
+
         HomeUiState(
             planName = snap.planName ?: "El papu plan",
-            weekCells = buildCurrentWeekCells(trainedDates),
+            weekCells = buildCurrentWeekCells(sessionsByDate),
+            selectedCalendarDate = sel.selectedDate,
             days = dayCards,
+            recentSessions = recent,
             activeSession = snap.activeSession,
-            pendingSyncCount = pendingCount,
+            inspectingSession = sel.inspecting,
+            pendingSyncCount = sel.pending,
             isRefreshing = st.refreshing,
             statusBanner = st.banner,
             isOffline = st.offline,
@@ -130,7 +202,7 @@ class HomeViewModel(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = HomeUiState(
-            weekCells = buildCurrentWeekCells(emptySet()),
+            weekCells = buildCurrentWeekCells(emptyMap()),
             currentBaseUrl = configStore.getBaseUrl(),
             currentApiKey = configStore.getApiKey()
         )
@@ -140,12 +212,40 @@ class HomeViewModel(
         refresh()
     }
 
+    fun selectCalendarDate(date: LocalDate) {
+        selectedCalendarDate.value = if (selectedCalendarDate.value == date) null else date
+    }
+
+    fun inspectSession(session: SessionEntity) {
+        inspectingSession.value = SessionDetailState(session = session, isLoading = true)
+        viewModelScope.launch {
+            val sets = repository.getSessionSetsDetail(session.localId)
+            val grouped = sets.groupBy { it.exerciseId }.map { (exId, list) ->
+                val meta = latestExerciseCatalog[exId]
+                SessionExerciseGroup(
+                    exerciseId = exId,
+                    exerciseName = meta?.exerciseName ?: "Ejercicio #$exId",
+                    isAssisted = meta?.isAssisted ?: false,
+                    sets = list.sortedBy { it.setNumber }
+                )
+            }
+            inspectingSession.value = SessionDetailState(
+                session = session.copy(totalSets = if (sets.isNotEmpty()) sets.size else session.totalSets),
+                isLoading = false,
+                groupedSets = grouped
+            )
+        }
+    }
+
+    fun dismissSessionInspection() {
+        inspectingSession.value = null
+    }
+
     fun refresh() {
         if (isRefreshing.value) return
         viewModelScope.launch {
             isRefreshing.value = true
 
-            // Si Render tarda > 3.5 s en responder, probablemente estaba dormido (cold start)
             val slowStartDetector = launch {
                 delay(3_500)
                 if (isRefreshing.value && !wakeupState.value.active) {
@@ -255,18 +355,48 @@ class HomeViewModel(
         }
     }
 
-    private fun buildCurrentWeekCells(trainedDates: Set<LocalDate>): List<WeekDayCell> {
+    private fun formatRelativeDone(date: LocalDate, today: LocalDate): String {
+        val diff = ChronoUnit.DAYS.between(date, today).toInt()
+        val dow = spanishDayShort(date.dayOfWeek)
+        return when {
+            diff <= 0 -> "Hoy ($dow)"
+            diff == 1 -> "Ayer ($dow)"
+            diff < 7 -> "Hace $diff días ($dow)"
+            else -> formatDateShort(date)
+        }
+    }
+
+    private fun formatDateShort(date: LocalDate): String {
+        val months = listOf("Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic")
+        return "${spanishDayShort(date.dayOfWeek)} ${date.dayOfMonth} ${months[date.monthValue - 1]}"
+    }
+
+    private fun spanishDayShort(dayOfWeek: DayOfWeek): String {
+        return when (dayOfWeek) {
+            DayOfWeek.MONDAY -> "Lun"
+            DayOfWeek.TUESDAY -> "Mar"
+            DayOfWeek.WEDNESDAY -> "Mié"
+            DayOfWeek.THURSDAY -> "Jue"
+            DayOfWeek.FRIDAY -> "Vie"
+            DayOfWeek.SATURDAY -> "Sáb"
+            DayOfWeek.SUNDAY -> "Dom"
+        }
+    }
+
+    private fun buildCurrentWeekCells(sessionsByDate: Map<LocalDate, List<SessionEntity>>): List<WeekDayCell> {
         val today = LocalDate.now()
         val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        val labels = listOf("L", "M", "X", "J", "V", "S", "D")
+        val labels = listOf("Lu", "Ma", "Mi", "Ju", "Vi", "Sa", "Do")
         return (0..6).map { offset ->
             val date = monday.plusDays(offset.toLong())
+            val sessions = sessionsByDate[date].orEmpty()
             WeekDayCell(
                 date = date,
                 shortLabel = labels[offset],
                 dayOfMonth = date.dayOfMonth,
                 isToday = date == today,
-                trained = trainedDates.contains(date)
+                trained = sessions.isNotEmpty(),
+                sessions = sessions
             )
         }
     }
@@ -284,6 +414,12 @@ class HomeViewModel(
         val banner: String?,
         val offline: Boolean,
         val wakeup: ServerWakeupState
+    )
+
+    private data class SelectionSnapshot(
+        val selectedDate: LocalDate?,
+        val inspecting: SessionDetailState?,
+        val pending: Int
     )
 
     class Factory(

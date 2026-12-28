@@ -62,6 +62,16 @@ public class WorkoutSessionService {
     }
 
     @Transactional(readOnly = true)
+    public SessionResponse getSessionById(Long sessionId) {
+        WorkoutSession session = workoutSessionRepository.findWithRoutineDayById(sessionId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Sesión de entrenamiento no encontrada con id: " + sessionId));
+        List<WorkoutSet> sets = workoutSetRepository
+                .findBySessionIdOrderByCompletedAtAscIdAsc(session.getId());
+        return toSessionResponse(session, sets);
+    }
+
+    @Transactional(readOnly = true)
     public List<SessionSummaryResponse> listSessions(LocalDate fromDate, LocalDate toDate) {
         LocalDate effectiveTo = toDate != null ? toDate : LocalDate.now(ZoneOffset.UTC);
         LocalDate effectiveFrom = fromDate != null ? fromDate : effectiveTo.minusDays(30);

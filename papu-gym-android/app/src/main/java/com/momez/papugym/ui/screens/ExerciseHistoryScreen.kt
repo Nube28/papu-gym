@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.momez.papugym.data.remote.ExerciseSessionHistoryDto
+import com.momez.papugym.ui.components.ExerciseIcon
 import com.momez.papugym.ui.theme.PapuBg
 import com.momez.papugym.ui.theme.PapuCard
 import com.momez.papugym.ui.theme.PapuDivider
@@ -141,29 +142,37 @@ fun ExerciseHistoryScreen(
                         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        // Nombre y equipo
+                        // Icono + Nombre y equipo
                         item {
-                            Column {
-                                Text(
-                                    text = history.exerciseName,
-                                    fontSize = 22.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = PapuTextPrimary
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ExerciseIcon(
+                                    exerciseName = history.exerciseName,
+                                    isAssisted = history.isAssisted,
+                                    size = 46.dp
                                 )
-                                val subtitle = buildString {
-                                    if (!history.equipment.isNullOrBlank()) append(history.equipment)
-                                    if (history.isAssisted) {
-                                        if (isNotEmpty()) append(" · ")
-                                        append("Asistido")
-                                    }
-                                }
-                                if (subtitle.isNotBlank()) {
-                                    Spacer(Modifier.height(2.dp))
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = subtitle,
-                                        fontSize = 13.sp,
-                                        color = PapuTextSecondary
+                                        text = history.exerciseName,
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = PapuTextPrimary
                                     )
+                                    val subtitle = buildString {
+                                        if (!history.equipment.isNullOrBlank()) append(history.equipment)
+                                        if (history.isAssisted) {
+                                            if (isNotEmpty()) append(" · ")
+                                            append("Asistido")
+                                        }
+                                    }
+                                    if (subtitle.isNotBlank()) {
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = subtitle,
+                                            fontSize = 13.sp,
+                                            color = PapuTextSecondary
+                                        )
+                                    }
                                 }
                             }
                         }

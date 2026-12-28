@@ -19,6 +19,11 @@ interface PapuGymApi {
     @GET("api/v1/sessions/active")
     suspend fun getActiveSession(): Response<SessionResponseDto>
 
+    @GET("api/v1/sessions/{id}")
+    suspend fun getSessionById(
+        @Path("id") sessionId: Long
+    ): SessionResponseDto
+
     @GET("api/v1/sessions")
     suspend fun listSessions(
         @Query("from") from: String,
@@ -53,4 +58,7 @@ interface PapuGymApi {
         @Path("id") exerciseId: Long,
         @Query("limit") limit: Int = 15
     ): ExerciseHistoryDto
+
+    @GET("api/v1/analytics/sets")
+    suspend fun getAnalyticsSets(): List<AnalyticsSetRowDto>
 }

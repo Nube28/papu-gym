@@ -1,6 +1,7 @@
 package com.momez.papugym.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,14 +12,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -53,6 +58,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.momez.papugym.data.local.SessionEntity
+import com.momez.papugym.ui.components.ExerciseIcon
 import com.momez.papugym.ui.theme.PapuBg
 import com.momez.papugym.ui.theme.PapuCard
 import com.momez.papugym.ui.theme.PapuCardElevated
@@ -67,9 +74,12 @@ import com.momez.papugym.ui.theme.PapuTextSecondary
 import com.momez.papugym.ui.theme.PapuTextTertiary
 import com.momez.papugym.ui.viewmodel.DayCardItem
 import com.momez.papugym.ui.viewmodel.HomeUiState
+import com.momez.papugym.ui.viewmodel.RecentSessionItem
 import com.momez.papugym.ui.viewmodel.ServerWakeupState
+import com.momez.papugym.ui.viewmodel.SessionDetailState
 import com.momez.papugym.ui.viewmodel.WeekDayCell
 import com.momez.papugym.util.WorkoutMath
+import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,11 +87,16 @@ fun HomeScreen(
     state: HomeUiState,
     onRefresh: () -> Unit,
     onRetryWakeup: () -> Unit,
+    onSelectCalendarDate: (LocalDate) -> Unit,
+    onInspectSession: (SessionEntity) -> Unit,
+    onDismissSessionInspection: () -> Unit,
     onDayClick: (Long) -> Unit,
     onResumeActiveSession: (sessionLocalId: String, dayId: Long) -> Unit,
     onSaveServerConfig: (baseUrl: String, apiKey: String) -> Unit
 ) {
     var showServerDialog by remember { mutableStateOf(false) }
+
+    val selectedCell = state.weekCells.find { it.date == state.selectedCalendarDate }
 
     Scaffold(
         containerColor = PapuBg
@@ -97,14 +112,26 @@ fun HomeScreen(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // 1. Tira semanal minimalista pegada arriba (sin caja contenedora pesada)
+                // 1. Tira semanal interactiva: toca cualquier día para ver qué rutina hiciste
                 item {
-                    MinimalWeeklyCalendar(cells = state.weekCells)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        InteractiveWeeklyCalendar(
+                            cells = state.weekCells,
+                            selectedDate = state.selectedCalendarDate,
+                            onSelectDate = onSelectCalendarDate
+                        )
+                        if (selectedCell != null) {
+                            SelectedDaySummaryBanner(
+                                cell = selectedCell,
+                                onInspectSession = onInspectSession
+                            )
+                        }
+                    }
                 }
 
-                // 2. Wakeup Render (solo cuando despierta tras inactividad) u offline
+                // 2. Wakeup Render u offline
                 if (state.wakeup.active) {
                     item {
                         ServerWakeupStrip(
@@ -143,7 +170,7 @@ fun HomeScreen(
                     }
                 }
 
-                // 3. Banner sobrio de sesión en curso (reloj o celular)
+                // 3. Banner sobrio de sesión en curso
                 val active = state.activeSession
                 if (active != null && active.routineDayId != null) {
                     item {
@@ -159,7 +186,7 @@ fun HomeScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
@@ -205,7 +232,7 @@ fun HomeScreen(
                     }
                 }
 
-                // 4. Encabezado del plan + lista unificada de días estilo Alpha Progression
+                // 4. Plan activo + días con etiqueta "Última vez"
                 item {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
@@ -266,16 +293,9 @@ fun HomeScreen(
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(20.dp),
-                                    horizontalAlignment = Alignment.Start
-                                ) {
+                                Column(modifier = Modifier.padding(18.dp)) {
                                     Text(
-                                        text = if (state.wakeup.active) {
-                                            "Descargando El papu plan..."
-                                        } else {
-                                            "Sin rutina local todavía"
-                                        },
+                                        text = if (state.wakeup.active) "Descargando El papu plan..." else "Sin rutina local todavía",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = PapuTextPrimary,
                                         fontWeight = FontWeight.SemiBold
@@ -293,7 +313,6 @@ fun HomeScreen(
                                 }
                             }
                         } else {
-                            // Una sola superficie limpia con filas separadas por hairline dividers
                             Surface(
                                 color = PapuCard,
                                 shape = RoundedCornerShape(14.dp),
@@ -321,31 +340,67 @@ fun HomeScreen(
                     }
                 }
 
-                // 5. Enlaces utilitarios limpios abajo (como Alpha Progression)
+                // 5. Entrenamientos recientes (para saber al instante qué día hiciste ayer o esta semana)
+                if (state.recentSessions.isNotEmpty()) {
+                    item {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "Entrenamientos recientes",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = PapuTextSecondary,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
+                            Surface(
+                                color = PapuCard,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    state.recentSessions.forEachIndexed { idx, recent ->
+                                        RecentSessionRow(
+                                            item = recent,
+                                            onClick = { onInspectSession(recent.session) }
+                                        )
+                                        if (idx < state.recentSessions.lastIndex) {
+                                            HorizontalDivider(
+                                                color = PapuDivider,
+                                                thickness = 0.6.dp,
+                                                modifier = Modifier.padding(start = 14.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 6. Enlaces utilitarios limpios abajo
                 item {
-                    Column(
-                        modifier = Modifier.padding(top = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    Row(
+                        modifier = Modifier.padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp)
                     ) {
                         Text(
-                            text = "Sincronizar ahora",
+                            text = "Sincronizar",
                             color = PapuSageLight,
-                            fontSize = 15.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable(enabled = !state.isRefreshing, onClick = onRefresh)
-                                .padding(vertical = 8.dp, horizontal = 2.dp)
+                                .padding(vertical = 6.dp, horizontal = 2.dp)
                         )
                         Text(
-                            text = "Conexión al servidor",
+                            text = "Servidor",
                             color = PapuSageLight,
-                            fontSize = 15.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable { showServerDialog = true }
-                                .padding(vertical = 8.dp, horizontal = 2.dp)
+                                .padding(vertical = 6.dp, horizontal = 2.dp)
                         )
                     }
                 }
@@ -364,40 +419,76 @@ fun HomeScreen(
             }
         )
     }
+
+    val inspecting = state.inspectingSession
+    if (inspecting != null) {
+        SessionDetailDialog(
+            detail = inspecting,
+            onDismiss = onDismissSessionInspection
+        )
+    }
 }
 
 @Composable
-private fun MinimalWeeklyCalendar(cells: List<WeekDayCell>) {
+private fun InteractiveWeeklyCalendar(
+    cells: List<WeekDayCell>,
+    selectedDate: LocalDate?,
+    onSelectDate: (LocalDate) -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         cells.forEach { cell ->
+            val isSelected = cell.date == selectedDate
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.width(42.dp)
+                modifier = Modifier
+                    .width(44.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onSelectDate(cell.date) }
+                    .padding(vertical = 4.dp)
             ) {
                 Text(
                     text = cell.shortLabel,
                     fontSize = 12.sp,
-                    color = if (cell.isToday) PapuTextPrimary else PapuTextTertiary,
-                    fontWeight = if (cell.isToday) FontWeight.SemiBold else FontWeight.Normal
+                    color = when {
+                        isSelected -> PapuSageLight
+                        cell.isToday -> PapuTextPrimary
+                        else -> PapuTextTertiary
+                    },
+                    fontWeight = if (cell.isToday || isSelected) FontWeight.SemiBold else FontWeight.Normal
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(5.dp))
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(30.dp)
                         .clip(CircleShape)
-                        .background(if (cell.isToday) PapuCardElevated else Color.Transparent)
+                        .background(
+                            when {
+                                isSelected -> PapuSage
+                                cell.isToday -> PapuCardElevated
+                                else -> Color.Transparent
+                            }
+                        )
+                        .border(
+                            width = if (cell.trained && !isSelected) 1.dp else 0.dp,
+                            color = if (cell.trained && !isSelected) PapuSage.copy(alpha = 0.6f) else Color.Transparent,
+                            shape = CircleShape
+                        )
                 ) {
                     Text(
                         text = cell.dayOfMonth.toString(),
                         fontSize = 14.sp,
-                        fontWeight = if (cell.isToday) FontWeight.Bold else FontWeight.Medium,
-                        color = if (cell.isToday) PapuTextPrimary else PapuTextSecondary
+                        fontWeight = if (cell.isToday || isSelected || cell.trained) FontWeight.Bold else FontWeight.Medium,
+                        color = when {
+                            isSelected -> Color.White
+                            cell.isToday || cell.trained -> PapuTextPrimary
+                            else -> PapuTextSecondary
+                        }
                     )
                 }
                 Spacer(Modifier.height(5.dp))
@@ -407,6 +498,66 @@ private fun MinimalWeeklyCalendar(cells: List<WeekDayCell>) {
                         .clip(CircleShape)
                         .background(if (cell.trained) PapuSageLight else Color.Transparent)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectedDaySummaryBanner(
+    cell: WeekDayCell,
+    onInspectSession: (SessionEntity) -> Unit
+) {
+    Surface(
+        color = PapuCardElevated,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        if (cell.sessions.isEmpty()) {
+            Text(
+                text = "${cell.shortLabel} ${cell.dayOfMonth} · Sin entrenamiento registrado",
+                color = PapuTextSecondary,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
+            )
+        } else {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                cell.sessions.forEachIndexed { idx, s ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onInspectSession(s) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${cell.shortLabel} ${cell.dayOfMonth} · Hiciste: ${s.routineDayName ?: "Entrenamiento"}",
+                                color = PapuTextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            val setsLabel = if (s.totalSets > 0) "${s.totalSets} series" else "Toca para ver detalle"
+                            val statusLabel = if (s.finishedAtIso == null) "En curso · " else ""
+                            Text(
+                                text = "$statusLabel$setsLabel",
+                                color = PapuSageLight,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Ver detalle",
+                            tint = PapuSageLight,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    if (idx < cell.sessions.lastIndex) {
+                        HorizontalDivider(color = PapuDivider, thickness = 0.6.dp)
+                    }
+                }
             }
         }
     }
@@ -423,7 +574,7 @@ private fun CompactRoutineDayRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -455,6 +606,13 @@ private fun CompactRoutineDayRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (item.lastDoneLabel != null) {
+                Text(
+                    text = "Última vez: ${item.lastDoneLabel}",
+                    fontSize = 11.sp,
+                    color = PapuSageLight
+                )
+            }
         }
         Spacer(Modifier.width(8.dp))
         if (isActive) {
@@ -479,6 +637,164 @@ private fun CompactRoutineDayRow(
             )
         }
     }
+}
+
+@Composable
+private fun RecentSessionRow(
+    item: RecentSessionItem,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = item.dateLabel,
+                    fontSize = 13.sp,
+                    color = PapuTextSecondary,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = "  →  ",
+                    fontSize = 13.sp,
+                    color = PapuTextTertiary
+                )
+                Text(
+                    text = item.session.routineDayName ?: "Entrenamiento",
+                    fontSize = 14.sp,
+                    color = PapuTextPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            if (item.musclePreview.isNotBlank()) {
+                Text(
+                    text = item.musclePreview,
+                    fontSize = 12.sp,
+                    color = PapuTextTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val rightLabel = when {
+                item.session.finishedAtIso == null -> "En curso"
+                item.session.totalSets > 0 -> "${item.session.totalSets} sets"
+                else -> "Ver"
+            }
+            Text(
+                text = rightLabel,
+                fontSize = 12.sp,
+                color = if (item.session.finishedAtIso == null) PapuSageLight else PapuTextSecondary
+            )
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = PapuTextTertiary,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SessionDetailDialog(
+    detail: SessionDetailState,
+    onDismiss: () -> Unit
+) {
+    val dateHeader = WorkoutMath.formatShortDate(detail.session.startedAtIso)
+    val title = buildString {
+        append(detail.session.routineDayName ?: "Entrenamiento")
+        if (dateHeader.isNotBlank()) append(" · $dateHeader")
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = PapuCardElevated,
+        title = {
+            Column {
+                Text(title, color = PapuTextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                if (!detail.session.notes.isNullOrBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(detail.session.notes, color = PapuTextSecondary, fontSize = 12.sp)
+                }
+            }
+        },
+        text = {
+            if (detail.isLoading) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(100.dp)
+                ) {
+                    CircularProgressIndicator(
+                        color = PapuSageLight,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            } else if (detail.groupedSets.isEmpty()) {
+                Text(
+                    text = "No se registraron series en esta sesión.",
+                    color = PapuTextSecondary,
+                    fontSize = 13.sp
+                )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    detail.groupedSets.forEach { group ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            ExerciseIcon(
+                                exerciseName = group.exerciseName,
+                                isAssisted = group.isAssisted,
+                                size = 34.dp
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = group.exerciseName,
+                                    color = PapuTextPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(Modifier.height(3.dp))
+                                val summary = group.sets.joinToString("  ·  ") { s ->
+                                    val prefix = if (s.isWarmup) "W " else ""
+                                    "$prefix${WorkoutMath.formatKg(s.weightKg)}kg × ${s.reps}"
+                                }
+                                Text(
+                                    text = summary,
+                                    color = PapuTextSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cerrar", color = PapuSageLight, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    )
 }
 
 @Composable
@@ -515,21 +831,13 @@ private fun ServerWakeupStrip(
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = if (wakeup.readyToRetry) {
-                                "Servidor listo para reintentar"
-                            } else {
-                                "Despertando servidor en la nube..."
-                            },
+                            text = if (wakeup.readyToRetry) "Servidor listo para reintentar" else "Despertando servidor en la nube...",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = PapuTextPrimary
                         )
                         Text(
-                            text = if (wakeup.readyToRetry) {
-                                "Toca Reintentar para sincronizar"
-                            } else {
-                                "Arranque tras reposo · reintento automático"
-                            },
+                            text = if (wakeup.readyToRetry) "Toca Reintentar para sincronizar" else "Arranque tras reposo · reintento automático",
                             fontSize = 12.sp,
                             color = PapuTextSecondary
                         )
@@ -561,10 +869,7 @@ private fun ServerWakeupStrip(
                     Button(
                         onClick = onRetry,
                         enabled = !isRefreshing,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = PapuSage,
-                            contentColor = Color.White
-                        ),
+                        colors = ButtonDefaults.buttonColors(containerColor = PapuSage, contentColor = Color.White),
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                     ) {

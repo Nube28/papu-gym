@@ -10,6 +10,7 @@ import com.momez.papugym.data.local.RoutinePlanEntity
 import com.momez.papugym.data.local.SessionEntity
 import com.momez.papugym.data.local.SyncStatus
 import com.momez.papugym.data.local.WorkoutSetEntity
+import com.momez.papugym.data.remote.AnalyticsSetRowDto
 import com.momez.papugym.data.remote.CreateSessionRequestDto
 import com.momez.papugym.data.remote.CreateWorkoutSetRequestDto
 import com.momez.papugym.data.remote.ExerciseHistoryDto
@@ -131,6 +132,7 @@ class GymRepository(
                             startedAtIso = summary.startedAt,
                             finishedAtIso = summary.finishedAt,
                             notes = summary.notes,
+                            totalSets = summary.totalSets,
                             syncStatus = SyncStatus.SYNCED
                         )
                     )
@@ -139,6 +141,7 @@ class GymRepository(
                         existing.copy(
                             finishedAtIso = summary.finishedAt,
                             notes = summary.notes,
+                            totalSets = summary.totalSets,
                             routineDayName = summary.routineDayName ?: existing.routineDayName
                         )
                     )
@@ -161,6 +164,7 @@ class GymRepository(
                             startedAtIso = remoteActive.startedAt,
                             finishedAtIso = remoteActive.finishedAt,
                             notes = remoteActive.notes,
+                            totalSets = remoteActive.sets.size,
                             syncStatus = SyncStatus.SYNCED
                         )
                     )
@@ -335,12 +339,7 @@ class GymRepository(
             syncStatus = SyncStatus.PENDING_CREATE
         )
         dao.upsertSet(localSet)
-
-        // Intentar sincronizar de inmediato si hay red
-        syncPendingInternal()
-
-        val latest = dao.getPendingSets().find { it.localId == localId } ?: localSet.copy(syncStatus = SyncStatus.SYNCED)
-        Result.success(latest)
+        Result.success(localSet)
     }
 
     suspend fun finishSession(sessionLocalId: String, notes: String?): SyncOutcome = withContext(Dispatchers.IO) {
@@ -454,6 +453,56 @@ class GymRepository(
             } catch (e: Exception) {
                 Result.failure(e)
             }
+        }
+
+    suspend fun getAnalyticsSets(): Result<List<AnalyticsSetRowDto>> =
+        withContext(Dispatchers.IO) {
+            try {
+                syncPendingInternal()
+                Result.success(api.getAnalyticsSets())
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
+    suspend fun getSessionSetsDetail(sessionLocalId: String): List<WorkoutSetEntity> =
+        withContext(Dispatchers.IO) {
+            val session = dao.getSessionByLocalId(sessionLocalId)
+            val remoteId = session?.remoteId
+            if (remoteId != null) {
+                try {
+                    val remote = api.getSessionById(remoteId)
+                    for (remoteSet in remote.sets) {
+                        val existing = dao.getSetByRemoteId(remoteSet.id)
+                        if (existing == null) {
+                            dao.upsertSet(
+                                WorkoutSetEntity(
+                                    localId = "remote-set-${remoteSet.id}",
+                                    remoteId = remoteSet.id,
+                                    sessionLocalId = sessionLocalId,
+                                    exerciseId = remoteSet.exerciseId,
+                                    setNumber = remoteSet.setNumber,
+                                    weightKg = remoteSet.weightKg,
+                                    reps = remoteSet.reps,
+                                    isWarmup = remoteSet.isWarmup,
+                                    completedAtIso = remoteSet.completedAt,
+                                    syncStatus = SyncStatus.SYNCED
+                                )
+                            )
+                        }
+                    }
+                    dao.upsertSession(
+                        session.copy(
+                            totalSets = remote.sets.size,
+                            finishedAtIso = remote.finishedAt ?: session.finishedAtIso,
+                            notes = remote.notes ?: session.notes
+                        )
+                    )
+                } catch (_: Exception) {
+                    // Offline: usar series ya cacheadas en Room
+                }
+            }
+            dao.getSetsForSession(sessionLocalId)
         }
 
     fun parseCachedSets(setsJson: String): List<WorkoutSetDto> {

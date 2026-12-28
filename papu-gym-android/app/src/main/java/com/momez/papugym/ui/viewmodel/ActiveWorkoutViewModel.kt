@@ -47,10 +47,10 @@ data class ActiveWorkoutUiState(
     val dayName: String = "Sesión",
     val exercises: List<RoutineDayExerciseEntity> = emptyList(),
     val selectedExerciseIndex: Int = 0,
-    val rowsForSelected: List<PlannedSetRow> = emptyList(),
+    val rowsByExerciseId: Map<Long, List<PlannedSetRow>> = emptyMap(),
     val doneWorkingByExerciseId: Map<Long, Int> = emptyMap(),
-    val previousDateForSelected: String? = null,
-    val previousSetsForSelected: List<WorkoutSetDto> = emptyList(),
+    val previousDateByExerciseId: Map<Long, String?> = emptyMap(),
+    val previousSetsByExerciseId: Map<Long, List<WorkoutSetDto>> = emptyMap(),
     val pendingSyncCount: Int = 0,
     val restTimer: RestTimerState = RestTimerState(),
     val feedbackMessage: String? = null,
@@ -80,6 +80,7 @@ class ActiveWorkoutViewModel(
 
     private var timerJob: Job? = null
     private var foregroundSyncJob: Job? = null
+    private var autoAdvanceJob: Job? = null
 
     private val dbFlow = combine(
         dayName,
@@ -117,25 +118,28 @@ class ActiveWorkoutViewModel(
         val safeIdx = if (db.exercises.isEmpty()) 0 else edit.selectedIndex.coerceIn(0, db.exercises.lastIndex)
         val setsByExercise = db.sets.groupBy { it.exerciseId }
         val historyByExercise = db.historyList.associateBy { it.exerciseId }
+
         val doneWorkingMap = db.exercises.associate { ex ->
             ex.exerciseId to setsByExercise[ex.exerciseId].orEmpty().count { !it.isWarmup }
         }
 
-        val currentExercise = db.exercises.getOrNull(safeIdx)
-        val cachedHistory = currentExercise?.let { historyByExercise[it.exerciseId] }
-        val previousSets = cachedHistory?.let { repository.parseCachedSets(it.setsJson) }.orEmpty()
+        val prevDatesMap = mutableMapOf<Long, String?>()
+        val prevSetsMap = mutableMapOf<Long, List<WorkoutSetDto>>()
+        val rowsMap = mutableMapOf<Long, List<PlannedSetRow>>()
 
-        val rows = if (currentExercise != null) {
-            buildRowsForExercise(
-                exercise = currentExercise,
-                loggedSets = setsByExercise[currentExercise.exerciseId].orEmpty(),
-                previousSets = previousSets,
+        for (ex in db.exercises) {
+            val cached = historyByExercise[ex.exerciseId]
+            val prevSets = cached?.let { repository.parseCachedSets(it.setsJson) }.orEmpty()
+            prevDatesMap[ex.exerciseId] = cached?.lastSessionDateIso
+            prevSetsMap[ex.exerciseId] = prevSets
+            rowsMap[ex.exerciseId] = buildRowsForExercise(
+                exercise = ex,
+                loggedSets = setsByExercise[ex.exerciseId].orEmpty(),
+                previousSets = prevSets,
                 overrides = edit.overrides,
-                extraWorkingRows = edit.extraWorking[currentExercise.exerciseId] ?: 0,
-                pendingWarmups = edit.pendingWarmups[currentExercise.exerciseId] ?: 0
+                extraWorkingRows = edit.extraWorking[ex.exerciseId] ?: 0,
+                pendingWarmups = edit.pendingWarmups[ex.exerciseId] ?: 0
             )
-        } else {
-            emptyList()
         }
 
         ActiveWorkoutUiState(
@@ -144,10 +148,10 @@ class ActiveWorkoutViewModel(
             dayName = db.dayName,
             exercises = db.exercises,
             selectedExerciseIndex = safeIdx,
-            rowsForSelected = rows,
+            rowsByExerciseId = rowsMap,
             doneWorkingByExerciseId = doneWorkingMap,
-            previousDateForSelected = cachedHistory?.lastSessionDateIso,
-            previousSetsForSelected = previousSets,
+            previousDateByExerciseId = prevDatesMap,
+            previousSetsByExerciseId = prevSetsMap,
             pendingSyncCount = db.pending,
             restTimer = flags.timer,
             feedbackMessage = flags.feedback,
@@ -172,6 +176,7 @@ class ActiveWorkoutViewModel(
     }
 
     fun selectExercise(index: Int) {
+        autoAdvanceJob?.cancel()
         selectedIndex.value = index
         feedbackMessage.value = null
     }
@@ -192,23 +197,23 @@ class ActiveWorkoutViewModel(
         }
     }
 
-    fun addWarmupRow() {
-        val exId = uiState.value.selectedExercise?.exerciseId ?: return
+    fun addWarmupRow(exerciseId: Long) {
         pendingWarmupsByExercise.update { map ->
-            map + (exId to ((map[exId] ?: 0) + 1))
+            map + (exerciseId to ((map[exerciseId] ?: 0) + 1))
         }
     }
 
-    fun addExtraWorkingRow() {
-        val exId = uiState.value.selectedExercise?.exerciseId ?: return
+    fun addExtraWorkingRow(exerciseId: Long) {
         extraWorkingRowsByExercise.update { map ->
-            map + (exId to ((map[exId] ?: 0) + 1))
+            map + (exerciseId to ((map[exerciseId] ?: 0) + 1))
         }
     }
 
-    fun completeRow(row: PlannedSetRow) {
-        val exercise = uiState.value.selectedExercise ?: return
+    fun completeRow(exercise: RoutineDayExerciseEntity, row: PlannedSetRow) {
         if (row.completed) return
+        val currentState = uiState.value
+        val doneBefore = currentState.doneWorkingByExerciseId[exercise.exerciseId] ?: 0
+        val currentIndex = currentState.exercises.indexOfFirst { it.exerciseId == exercise.exerciseId }
 
         viewModelScope.launch {
             val result = repository.recordSet(
@@ -221,19 +226,69 @@ class ActiveWorkoutViewModel(
             )
             result.onSuccess {
                 feedbackMessage.value = null
+                // Subir a Render en segundo plano sin bloquear el check ni el temporizador
+                viewModelScope.launch {
+                    repository.syncPending()
+                }
                 if (row.isWarmup) {
                     pendingWarmupsByExercise.update { map ->
                         val rem = ((map[exercise.exerciseId] ?: 1) - 1).coerceAtLeast(0)
                         map + (exercise.exerciseId to rem)
                     }
-                }
-                if (!row.isWarmup && exercise.defaultRestSeconds > 0) {
-                    startRestTimer(exercise.exerciseName, exercise.defaultRestSeconds)
+                } else {
+                    if (exercise.defaultRestSeconds > 0) {
+                        startRestTimer(exercise.exerciseName, exercise.defaultRestSeconds)
+                    }
+
+                    // Auto-avance al siguiente ejercicio tras completar todas las series objetivo (ej. 3/3)
+                    val doneAfter = doneBefore + 1
+                    if (doneAfter == exercise.targetSets && currentIndex >= 0) {
+                        scheduleAutoAdvance(currentIndex, exercise.exerciseId)
+                    }
                 }
             }.onFailure { err ->
                 feedbackMessage.value = err.message ?: "Error al registrar serie"
             }
         }
+    }
+
+    private fun scheduleAutoAdvance(completedIndex: Int, completedExerciseId: Long) {
+        autoAdvanceJob?.cancel()
+        autoAdvanceJob = viewModelScope.launch {
+            delay(180)
+            val snap = uiState.value
+            val exercises = snap.exercises
+            if (exercises.size <= 1) return@launch
+            if (snap.selectedExerciseIndex != completedIndex) return@launch
+
+            val nextIdx = findNextIncompleteExerciseIndex(
+                exercises = exercises,
+                startAfter = completedIndex,
+                completedExerciseId = completedExerciseId,
+                doneMap = snap.doneWorkingByExerciseId
+            )
+            if (nextIdx != null && nextIdx != completedIndex) {
+                selectedIndex.value = nextIdx
+            }
+        }
+    }
+
+    private fun findNextIncompleteExerciseIndex(
+        exercises: List<RoutineDayExerciseEntity>,
+        startAfter: Int,
+        completedExerciseId: Long,
+        doneMap: Map<Long, Int>
+    ): Int? {
+        for (offset in 1 until exercises.size) {
+            val idx = (startAfter + offset) % exercises.size
+            val candidate = exercises[idx]
+            if (candidate.exerciseId == completedExerciseId) continue
+            val done = doneMap[candidate.exerciseId] ?: 0
+            if (done < candidate.targetSets) {
+                return idx
+            }
+        }
+        return if (startAfter + 1 < exercises.size) startAfter + 1 else null
     }
 
     fun startRestTimer(exerciseName: String, seconds: Int) {
@@ -311,6 +366,7 @@ class ActiveWorkoutViewModel(
         if (isFinishing.value) return
         viewModelScope.launch {
             isFinishing.value = true
+            autoAdvanceJob?.cancel()
             stopForegroundSync()
             skipRestTimer()
             repository.finishSession(sessionLocalId, notes)
@@ -339,7 +395,6 @@ class ActiveWorkoutViewModel(
 
         var activeAssigned = false
 
-        // 1. Warm-ups completados
         loggedWarmups.forEachIndexed { idx, ws ->
             rows += PlannedSetRow(
                 rowKey = "${exercise.exerciseId}_w_done_$idx",
@@ -354,7 +409,6 @@ class ActiveWorkoutViewModel(
             )
         }
 
-        // 2. Warm-ups pendientes añadidos manualmente
         for (i in 0 until pendingWarmups) {
             val key = "${exercise.exerciseId}_w_pending_${loggedWarmups.size + i}"
             val defaultWarmupWeight = if (exercise.isAssisted) fallbackWeight else (fallbackWeight * 0.6)
@@ -377,7 +431,6 @@ class ActiveWorkoutViewModel(
             )
         }
 
-        // 3. Series de trabajo completadas
         loggedWorking.forEachIndexed { idx, ws ->
             rows += PlannedSetRow(
                 rowKey = "${exercise.exerciseId}_s_done_$idx",
@@ -392,7 +445,6 @@ class ActiveWorkoutViewModel(
             )
         }
 
-        // 4. Series de trabajo planeadas restantes
         val totalPlannedWorking = maxOf(exercise.targetSets, loggedWorking.size) + extraWorkingRows
         for (slot in loggedWorking.size until totalPlannedWorking) {
             val key = "${exercise.exerciseId}_s_$slot"
@@ -427,6 +479,7 @@ class ActiveWorkoutViewModel(
     }
 
     override fun onCleared() {
+        autoAdvanceJob?.cancel()
         stopForegroundSync()
         timerJob?.cancel()
         super.onCleared()

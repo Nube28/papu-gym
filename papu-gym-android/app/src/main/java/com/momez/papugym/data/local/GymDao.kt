@@ -88,6 +88,9 @@ interface GymDao {
     @Query("SELECT * FROM workout_sets WHERE sessionLocalId = :sessionLocalId ORDER BY completedAtIso ASC")
     fun observeSetsForSession(sessionLocalId: String): Flow<List<WorkoutSetEntity>>
 
+    @Query("SELECT * FROM workout_sets WHERE sessionLocalId = :sessionLocalId ORDER BY completedAtIso ASC")
+    suspend fun getSetsForSession(sessionLocalId: String): List<WorkoutSetEntity>
+
     @Query("SELECT COALESCE(MAX(setNumber), 0) FROM workout_sets WHERE sessionLocalId = :sessionLocalId AND exerciseId = :exerciseId")
     suspend fun getMaxSetNumber(sessionLocalId: String, exerciseId: Long): Int
 

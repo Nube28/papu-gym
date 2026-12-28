@@ -56,6 +56,7 @@ data class SessionEntity(
     val startedAtIso: String,
     val finishedAtIso: String?,
     val notes: String?,
+    val totalSets: Int = 0,
     val syncStatus: String
 )
 

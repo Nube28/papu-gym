@@ -14,7 +14,7 @@ import androidx.room.RoomDatabase
         WorkoutSetEntity::class,
         ExerciseHistoryCacheEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class PapuGymDatabase : RoomDatabase() {
