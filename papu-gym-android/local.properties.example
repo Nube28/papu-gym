@@ -1,0 +1,5 @@
+# Agregar estas claves a tu local.properties (ignorado por Git)
+# Para tu Samsung S25 FE usa la URL HTTPS de tu tunel cloudflared o servidor fijo.
+# Para el emulador de Android Studio en la misma PC usa http://10.0.2.2:8080/
+PAPU_API_BASE_URL=https://tu-tunel.trycloudflare.com/
+PAPU_API_KEY=change-me-local-dev-key

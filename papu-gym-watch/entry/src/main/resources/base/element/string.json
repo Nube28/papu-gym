@@ -2,15 +2,15 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "module description"
+      "value": "Papu Gym Watch"
     },
     {
       "name": "MainAbility_desc",
-      "value": "description"
+      "value": "Papu Gym Watch"
     },
     {
       "name": "MainAbility_label",
-      "value": "label"
+      "value": "Papu Gym"
     }
   ]
 }

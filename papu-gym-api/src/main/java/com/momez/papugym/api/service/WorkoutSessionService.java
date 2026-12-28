@@ -4,6 +4,7 @@ import com.momez.papugym.api.dto.CreateSessionRequest;
 import com.momez.papugym.api.dto.CreateWorkoutSetRequest;
 import com.momez.papugym.api.dto.FinishSessionRequest;
 import com.momez.papugym.api.dto.SessionResponse;
+import com.momez.papugym.api.dto.SessionSummaryResponse;
 import com.momez.papugym.api.dto.WorkoutSetResponse;
 import com.momez.papugym.api.entity.Exercise;
 import com.momez.papugym.api.entity.RoutineDay;
@@ -21,9 +22,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 @Service
 public class WorkoutSessionService {
@@ -43,6 +49,57 @@ public class WorkoutSessionService {
         this.workoutSetRepository = workoutSetRepository;
         this.routineDayRepository = routineDayRepository;
         this.exerciseRepository = exerciseRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<SessionResponse> getActiveSession() {
+        return workoutSessionRepository.findFirstByFinishedAtIsNullOrderByStartedAtDesc()
+                .map(session -> {
+                    List<WorkoutSet> sets = workoutSetRepository
+                            .findBySessionIdOrderByCompletedAtAscIdAsc(session.getId());
+                    return toSessionResponse(session, sets);
+                });
+    }
+
+    @Transactional(readOnly = true)
+    public List<SessionSummaryResponse> listSessions(LocalDate fromDate, LocalDate toDate) {
+        LocalDate effectiveTo = toDate != null ? toDate : LocalDate.now(ZoneOffset.UTC);
+        LocalDate effectiveFrom = fromDate != null ? fromDate : effectiveTo.minusDays(30);
+
+        OffsetDateTime from = effectiveFrom.atStartOfDay().atOffset(ZoneOffset.UTC);
+        OffsetDateTime to = effectiveTo.plusDays(1).atStartOfDay().atOffset(ZoneOffset.UTC).minusNanos(1);
+
+        List<WorkoutSession> sessions = workoutSessionRepository
+                .findByStartedAtBetweenOrderByStartedAtDesc(from, to);
+
+        Map<Long, Integer> setCounts = loadSetCounts(sessions);
+
+        return sessions.stream()
+                .map(s -> {
+                    RoutineDay day = s.getRoutineDay();
+                    return new SessionSummaryResponse(
+                            s.getId(),
+                            day != null ? day.getId() : null,
+                            day != null ? day.getName() : null,
+                            s.getStartedAt(),
+                            s.getFinishedAt(),
+                            setCounts.getOrDefault(s.getId(), 0),
+                            s.getNotes()
+                    );
+                })
+                .toList();
+    }
+
+    private Map<Long, Integer> loadSetCounts(List<WorkoutSession> sessions) {
+        if (sessions.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Long> ids = sessions.stream().map(WorkoutSession::getId).toList();
+        Map<Long, Integer> counts = new HashMap<>();
+        for (Object[] row : workoutSetRepository.countSetsBySessionIds(ids)) {
+            counts.put((Long) row[0], ((Number) row[1]).intValue());
+        }
+        return counts;
     }
 
     @Transactional

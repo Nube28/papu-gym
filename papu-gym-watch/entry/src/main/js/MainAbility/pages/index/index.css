@@ -1,26 +1,387 @@
-.container {
-  width: 100%;
-  height: 100%;
+.root {
+  width: 466px;
+  height: 466px;
+  background-color: #000000;
   flex-direction: column;
   justify-content: center;
   align-items: center;
+}
+
+/* --- LISTAS (DIAS Y EJERCICIOS) --- */
+.exercise-list {
+  width: 466px;
+  height: 466px;
   background-color: #000000;
 }
 
-.btn {
-  width: 240px;
-  height: 64px;
-  border-radius: 32px;
-  background-color: #0A84FF;
-  color: #FFFFFF;
-  font-size: 28px;
+.header-item {
+  width: 466px;
+  height: 112px;
+  justify-content: center;
+  align-items: flex-end;
 }
 
-.status {
-  width: 320px;
-  height: 140px;
-  margin-top: 24px;
+.header-box {
+  width: 340px;
+  height: 82px;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+
+.header-title {
+  width: 340px;
+  height: 40px;
+  color: #FFFFFF;
+  font-size: 30px;
+  text-align: center;
+  text-overflow: ellipsis;
+}
+
+.header-sub {
+  width: 340px;
+  height: 30px;
+  color: #8E8E93;
+  font-size: 20px;
+  text-align: center;
+  text-overflow: ellipsis;
+}
+
+.error-item {
+  width: 466px;
+  height: 86px;
+  justify-content: center;
+  align-items: center;
+}
+
+.error-box {
+  width: 360px;
+  height: 74px;
+  border-radius: 20px;
+  background-color: #3A1515;
+  justify-content: center;
+  align-items: center;
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
+.error-text {
+  width: 328px;
+  height: 60px;
+  color: #FF6961;
+  font-size: 19px;
+  text-align: center;
+}
+
+.card-item {
+  width: 466px;
+  height: 110px;
+  justify-content: center;
+  align-items: center;
+}
+
+.card {
+  width: 368px;
+  height: 98px;
+  border-radius: 24px;
+  background-color: #1C1C1E;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+.card-top {
+  width: 328px;
+  height: 38px;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.card-name {
+  width: 230px;
+  height: 36px;
+  color: #FFFFFF;
+  font-size: 24px;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+.card-badge {
+  width: 90px;
+  height: 34px;
+  color: #30D158;
+  font-size: 22px;
+  text-align: right;
+}
+
+.card-meta {
+  width: 328px;
+  height: 30px;
+  margin-top: 4px;
+  color: #98989D;
+  font-size: 20px;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+.action-item {
+  width: 466px;
+  height: 78px;
+  justify-content: center;
+  align-items: center;
+}
+
+.action-box {
+  width: 340px;
+  height: 64px;
+  justify-content: center;
+  align-items: center;
+}
+
+.btn-danger {
+  width: 240px;
+  height: 58px;
+  border-radius: 29px;
+  background-color: #FF453A;
+  color: #FFFFFF;
+  font-size: 24px;
+}
+
+.footer-item {
+  width: 466px;
+  height: 120px;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.footer-box {
+  width: 340px;
+  height: 80px;
+  margin-top: 12px;
+  justify-content: center;
+  align-items: center;
+}
+
+.footer-row {
+  width: 312px;
+  height: 72px;
+  margin-top: 10px;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.btn-footer-sm {
+  width: 148px;
+  height: 56px;
+  border-radius: 28px;
+  background-color: #2C2C2E;
+  color: #FFFFFF;
+  font-size: 22px;
+}
+
+.btn-secondary {
+  width: 220px;
+  height: 58px;
+  border-radius: 29px;
+  background-color: #2C2C2E;
+  color: #FFFFFF;
+  font-size: 24px;
+}
+
+/* --- VISTA SERIE, TIMER Y CONFIRMACION --- */
+.panel {
+  width: 466px;
+  height: 466px;
+  background-color: #000000;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+
+.set-top-row {
+  width: 280px;
+  height: 48px;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.btn-back {
+  width: 118px;
+  height: 44px;
+  border-radius: 22px;
+  background-color: #2C2C2E;
+  color: #E5E5EA;
+  font-size: 20px;
+}
+
+.set-counter {
+  width: 140px;
+  height: 36px;
+  color: #0A84FF;
+  font-size: 22px;
+  text-align: right;
+}
+
+.set-title {
+  width: 340px;
+  height: 38px;
+  margin-top: 6px;
+  color: #FFFFFF;
+  font-size: 26px;
+  text-align: center;
+  text-overflow: ellipsis;
+}
+
+.assisted-tag {
+  width: 300px;
+  height: 24px;
+  color: #FF9F0A;
+  font-size: 16px;
+  text-align: center;
+}
+
+.stepper-row {
+  width: 376px;
+  height: 70px;
+  margin-top: 10px;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.btn-step {
+  width: 78px;
+  height: 64px;
+  border-radius: 32px;
+  background-color: #2C2C2E;
+  color: #FFFFFF;
+  font-size: 36px;
+}
+
+.step-value {
+  width: 204px;
+  height: 44px;
+  color: #FFFFFF;
+  font-size: 30px;
+  text-align: center;
+}
+
+.feedback-text {
+  width: 330px;
+  height: 28px;
+  margin-top: 6px;
+  color: #FF6961;
+  font-size: 18px;
+  text-align: center;
+  text-overflow: ellipsis;
+}
+
+.btn-save {
+  width: 256px;
+  height: 64px;
+  margin-top: 6px;
+  border-radius: 32px;
+  background-color: #30D158;
+  color: #000000;
+  font-size: 26px;
+}
+
+/* --- TIMER --- */
+.timer-label {
+  width: 260px;
+  height: 32px;
+  color: #8E8E93;
+  font-size: 22px;
+  text-align: center;
+}
+
+.timer-exercise {
+  width: 340px;
+  height: 36px;
+  margin-top: 4px;
   color: #E5E5EA;
   font-size: 24px;
   text-align: center;
+  text-overflow: ellipsis;
+}
+
+.timer-clock {
+  width: 340px;
+  height: 98px;
+  margin-top: 10px;
+  color: #30D158;
+  font-size: 72px;
+  text-align: center;
+}
+
+.timer-controls {
+  width: 310px;
+  height: 64px;
+  margin-top: 12px;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.btn-timer-adj {
+  width: 142px;
+  height: 58px;
+  border-radius: 29px;
+  background-color: #2C2C2E;
+  color: #FFFFFF;
+  font-size: 24px;
+}
+
+.btn-primary {
+  width: 220px;
+  height: 64px;
+  margin-top: 18px;
+  border-radius: 32px;
+  background-color: #0A84FF;
+  color: #FFFFFF;
+  font-size: 26px;
+}
+
+/* --- CONFIRMAR FIN --- */
+.confirm-title {
+  width: 340px;
+  height: 44px;
+  color: #FFFFFF;
+  font-size: 30px;
+  text-align: center;
+}
+
+.confirm-sub {
+  width: 340px;
+  height: 34px;
+  margin-top: 8px;
+  color: #8E8E93;
+  font-size: 22px;
+  text-align: center;
+  text-overflow: ellipsis;
+}
+
+.btn-danger-lg {
+  width: 260px;
+  height: 64px;
+  margin-top: 14px;
+  border-radius: 32px;
+  background-color: #FF453A;
+  color: #FFFFFF;
+  font-size: 26px;
+}
+
+.btn-cancel {
+  width: 220px;
+  height: 58px;
+  margin-top: 16px;
+  border-radius: 29px;
+  background-color: #2C2C2E;
+  color: #FFFFFF;
+  font-size: 24px;
 }

@@ -1,4 +1,123 @@
-<div class="container">
-    <input type="button" value="Probar API" class="btn" onclick="testApi"></input>
-    <text class="status">{{ statusText }}</text>
+<div class="root">
+    <!-- VISTA 0: SELECTOR DE DIA DEL PLAN ACTIVO -->
+    <list ref="dayList" show="{{ viewMode == 'days' }}" class="exercise-list">
+        <list-item class="header-item">
+            <div class="header-box">
+                <text class="header-title">{{ planTitle }}</text>
+                <text class="header-sub">{{ planStatusText }}</text>
+            </div>
+        </list-item>
+
+        <list-item if="{{ hasError }}" class="error-item">
+            <div class="error-box">
+                <text class="error-text">{{ errorText }}</text>
+            </div>
+        </list-item>
+
+        <list-item for="{{ days }}" class="card-item">
+            <div class="card" onclick="selectDay($idx)">
+                <div class="card-top">
+                    <text class="card-name">{{ $item.n }}</text>
+                    <text class="card-badge">{{ $item.badge }}</text>
+                </div>
+                <text class="card-meta">{{ $item.meta }}</text>
+            </div>
+        </list-item>
+
+        <list-item class="footer-item">
+            <div class="footer-box">
+                <input type="button" value="{{ reloadLabel }}" class="btn-secondary" onclick="loadPlan"></input>
+            </div>
+        </list-item>
+    </list>
+
+    <!-- VISTA 1: LISTA DE EJERCICIOS DEL DIA -->
+    <list ref="exerciseList" show="{{ viewMode == 'list' }}" class="exercise-list">
+        <list-item class="header-item">
+            <div class="header-box">
+                <text class="header-title">{{ headerTitle }}</text>
+                <text class="header-sub">{{ statusText }}</text>
+            </div>
+        </list-item>
+
+        <list-item if="{{ hasError }}" class="error-item">
+            <div class="error-box">
+                <text class="error-text">{{ errorText }}</text>
+            </div>
+        </list-item>
+
+        <list-item for="{{ exercises }}" class="card-item">
+            <div class="card" onclick="selectExercise($idx)">
+                <div class="card-top">
+                    <text class="card-name">{{ $item.n }}</text>
+                    <text class="card-badge">{{ $item.doneLabel }}</text>
+                </div>
+                <text class="card-meta">{{ $item.metaLabel }}</text>
+            </div>
+        </list-item>
+
+        <list-item if="{{ hasActiveSession }}" class="action-item">
+            <div class="action-box">
+                <input type="button" value="Terminar" class="btn-danger" onclick="openFinishConfirm"></input>
+            </div>
+        </list-item>
+
+        <list-item class="footer-item">
+            <div class="footer-row">
+                <input type="button" value="Dias" class="btn-footer-sm" onclick="openDayPicker"></input>
+                <input type="button" value="{{ reloadLabel }}" class="btn-footer-sm" onclick="reloadCurrentDay"></input>
+            </div>
+        </list-item>
+    </list>
+
+    <!-- VISTA 2: EJECUCION DE SERIE ACTIVA -->
+    <div show="{{ viewMode == 'set' }}" class="panel">
+        <div class="set-top-row">
+            <input type="button" value="Volver" class="btn-back" onclick="backToList"></input>
+            <text class="set-counter">{{ setCounterText }}</text>
+        </div>
+
+        <text class="set-title">{{ selectedName }}</text>
+        <text if="{{ selectedAssisted }}" class="assisted-tag">ASISTIDO (KG NEGATIVO)</text>
+
+        <div class="stepper-row">
+            <input type="button" value="-" class="btn-step" onclick="decWeight"></input>
+            <text class="step-value">{{ weightDisplay }}</text>
+            <input type="button" value="+" class="btn-step" onclick="incWeight"></input>
+        </div>
+
+        <div class="stepper-row">
+            <input type="button" value="-" class="btn-step" onclick="decReps"></input>
+            <text class="step-value">{{ repsDisplay }}</text>
+            <input type="button" value="+" class="btn-step" onclick="incReps"></input>
+        </div>
+
+        <text class="feedback-text">{{ setFeedback }}</text>
+
+        <input type="button" value="{{ saveButtonText }}" class="btn-save" onclick="saveSet"></input>
+    </div>
+
+    <!-- VISTA 3: TEMPORIZADOR DE DESCANSO -->
+    <div show="{{ viewMode == 'timer' }}" class="panel">
+        <text class="timer-label">{{ timerLabel }}</text>
+        <text class="timer-exercise">{{ selectedName }}</text>
+        <text class="timer-clock">{{ timerDisplay }}</text>
+
+        <div class="timer-controls">
+            <input type="button" value="-15s" class="btn-timer-adj" onclick="subRest15"></input>
+            <input type="button" value="+15s" class="btn-timer-adj" onclick="addRest15"></input>
+        </div>
+
+        <input type="button" value="Listo" class="btn-primary" onclick="finishTimer"></input>
+    </div>
+
+    <!-- VISTA 4: CONFIRMAR FIN DE SESION -->
+    <div show="{{ viewMode == 'confirmFinish' }}" class="panel">
+        <text class="confirm-title">Terminar sesion?</text>
+        <text class="confirm-sub">{{ confirmSessionText }}</text>
+        <text class="feedback-text">{{ finishFeedback }}</text>
+
+        <input type="button" value="{{ finishButtonText }}" class="btn-danger-lg" onclick="confirmFinishSession"></input>
+        <input type="button" value="Cancelar" class="btn-cancel" onclick="cancelFinishConfirm"></input>
+    </div>
 </div>

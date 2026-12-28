@@ -1,17 +1,22 @@
 package com.momez.papugym.api.service;
 
 import com.momez.papugym.api.dto.watch.WatchDayResponse;
+import com.momez.papugym.api.dto.watch.WatchDaySummary;
 import com.momez.papugym.api.dto.watch.WatchExerciseItem;
+import com.momez.papugym.api.dto.watch.WatchFinishSessionResponse;
+import com.momez.papugym.api.dto.watch.WatchPlanResponse;
 import com.momez.papugym.api.dto.watch.WatchSetRequest;
 import com.momez.papugym.api.dto.watch.WatchSetResponse;
 import com.momez.papugym.api.entity.RoutineDay;
 import com.momez.papugym.api.entity.RoutineDayExercise;
+import com.momez.papugym.api.entity.RoutinePlan;
 import com.momez.papugym.api.entity.WorkoutSession;
 import com.momez.papugym.api.entity.WorkoutSet;
 import com.momez.papugym.api.exception.InvalidWorkoutDataException;
 import com.momez.papugym.api.exception.ResourceNotFoundException;
 import com.momez.papugym.api.repository.RoutineDayExerciseRepository;
 import com.momez.papugym.api.repository.RoutineDayRepository;
+import com.momez.papugym.api.repository.RoutinePlanRepository;
 import com.momez.papugym.api.repository.WorkoutSessionRepository;
 import com.momez.papugym.api.repository.WorkoutSetRepository;
 import org.springframework.stereotype.Service;
@@ -28,6 +33,7 @@ import java.util.stream.Collectors;
 @Service
 public class WatchWorkoutService {
 
+    private final RoutinePlanRepository routinePlanRepository;
     private final RoutineDayRepository routineDayRepository;
     private final RoutineDayExerciseRepository routineDayExerciseRepository;
     private final WorkoutSessionRepository workoutSessionRepository;
@@ -35,17 +41,54 @@ public class WatchWorkoutService {
     private final WorkoutSessionService workoutSessionService;
 
     public WatchWorkoutService(
+            RoutinePlanRepository routinePlanRepository,
             RoutineDayRepository routineDayRepository,
             RoutineDayExerciseRepository routineDayExerciseRepository,
             WorkoutSessionRepository workoutSessionRepository,
             WorkoutSetRepository workoutSetRepository,
             WorkoutSessionService workoutSessionService
     ) {
+        this.routinePlanRepository = routinePlanRepository;
         this.routineDayRepository = routineDayRepository;
         this.routineDayExerciseRepository = routineDayExerciseRepository;
         this.workoutSessionRepository = workoutSessionRepository;
         this.workoutSetRepository = workoutSetRepository;
         this.workoutSessionService = workoutSessionService;
+    }
+
+    @Transactional(readOnly = true)
+    public WatchPlanResponse getWatchPlan() {
+        RoutinePlan plan = routinePlanRepository.findByActiveTrue()
+                .orElseThrow(() -> new ResourceNotFoundException("No existe un plan de rutina activo"));
+
+        List<RoutineDay> days = routineDayRepository.findByPlanIdOrderByDayOrderAsc(plan.getId());
+        Map<Long, Long> exerciseCountByDayId = countExercisesByDayId(days);
+
+        WorkoutSession openSession = workoutSessionRepository
+                .findFirstByFinishedAtIsNullOrderByStartedAtDesc()
+                .orElse(null);
+
+        Long activeSid = openSession != null ? openSession.getId() : null;
+        Long activeDayId = (openSession != null && openSession.getRoutineDay() != null)
+                ? openSession.getRoutineDay().getId()
+                : null;
+
+        List<WatchDaySummary> daySummaries = days.stream()
+                .map(d -> new WatchDaySummary(
+                        d.getId(),
+                        d.getName(),
+                        exerciseCountByDayId.getOrDefault(d.getId(), 0L).intValue()
+                ))
+                .toList();
+
+        return new WatchPlanResponse(
+                plan.getId(),
+                plan.getName(),
+                plan.getCurrentWeek(),
+                activeSid,
+                activeDayId,
+                daySummaries
+        );
     }
 
     @Transactional(readOnly = true)
@@ -111,6 +154,12 @@ public class WatchWorkoutService {
         );
     }
 
+    @Transactional
+    public WatchFinishSessionResponse finishWatchSession(Long sessionId) {
+        workoutSessionService.finishSession(sessionId, null);
+        return new WatchFinishSessionResponse(sessionId, true);
+    }
+
     private WorkoutSession resolveSession(WatchSetRequest request) {
         if (request.sessionId() != null) {
             return workoutSessionRepository.findById(request.sessionId())
@@ -133,6 +182,20 @@ public class WatchWorkoutService {
                     newSession.setStartedAt(OffsetDateTime.now(ZoneOffset.UTC));
                     return workoutSessionRepository.save(newSession);
                 });
+    }
+
+    private Map<Long, Long> countExercisesByDayId(List<RoutineDay> days) {
+        if (days.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Long> dayIds = days.stream().map(RoutineDay::getId).toList();
+        return routineDayExerciseRepository
+                .findByRoutineDayIdInOrderByRoutineDayIdAscDisplayOrderAsc(dayIds)
+                .stream()
+                .collect(Collectors.groupingBy(
+                        rde -> rde.getRoutineDay().getId(),
+                        Collectors.counting()
+                ));
     }
 
     private Map<Long, WorkoutSet> loadLatestWorkingSets(List<RoutineDayExercise> dayExercises) {

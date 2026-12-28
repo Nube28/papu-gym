@@ -3,7 +3,10 @@ package com.momez.papugym.api.controller;
 import com.momez.papugym.api.config.ApiKeyAuthFilter;
 import com.momez.papugym.api.config.SecurityProperties;
 import com.momez.papugym.api.dto.watch.WatchDayResponse;
+import com.momez.papugym.api.dto.watch.WatchDaySummary;
 import com.momez.papugym.api.dto.watch.WatchExerciseItem;
+import com.momez.papugym.api.dto.watch.WatchFinishSessionResponse;
+import com.momez.papugym.api.dto.watch.WatchPlanResponse;
 import com.momez.papugym.api.dto.watch.WatchSetResponse;
 import com.momez.papugym.api.exception.GlobalExceptionHandler;
 import com.momez.papugym.api.service.WatchWorkoutService;
@@ -90,7 +93,7 @@ class WatchControllerTest {
                         .content("""
                                 {"sid":14,"eid":1,"w":-24.00,"r":10,"wu":false}
                                 """))
-                .andExpect(status().isCreated())
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(99))
                 .andExpect(jsonPath("$.sid").value(14))
                 .andExpect(jsonPath("$.n").value(1))
@@ -117,5 +120,45 @@ class WatchControllerTest {
         mockMvc.perform(get("/api/v1/watch/day/2"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+    }
+
+    @Test
+    void getWatchPlanReturnsCompactDaySelectorUnder1Kb() throws Exception {
+        when(watchWorkoutService.getWatchPlan()).thenReturn(new WatchPlanResponse(
+                1L,
+                "Full body",
+                8,
+                14L,
+                2L,
+                List.of(
+                        new WatchDaySummary(1L, "Day 1", 6),
+                        new WatchDaySummary(2L, "Day 2", 7)
+                )
+        ));
+
+        MvcResult result = mockMvc.perform(get("/api/v1/watch/plan")
+                        .header(ApiKeyAuthFilter.API_KEY_HEADER, "test-api-key"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.plan").value("Full body"))
+                .andExpect(jsonPath("$.week").value(8))
+                .andExpect(jsonPath("$.activeSid").value(14))
+                .andExpect(jsonPath("$.days[1].n").value("Day 2"))
+                .andReturn();
+
+        int bytes = result.getResponse().getContentAsString(StandardCharsets.UTF_8)
+                .getBytes(StandardCharsets.UTF_8).length;
+        assertThat(bytes).isLessThan(1024);
+    }
+
+    @Test
+    void finishWatchSessionReturnsHttp200WithMinimalPayload() throws Exception {
+        when(watchWorkoutService.finishWatchSession(14L))
+                .thenReturn(new WatchFinishSessionResponse(14L, true));
+
+        mockMvc.perform(post("/api/v1/watch/sessions/14/finish")
+                        .header(ApiKeyAuthFilter.API_KEY_HEADER, "test-api-key"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sid").value(14))
+                .andExpect(jsonPath("$.ok").value(true));
     }
 }

@@ -44,4 +44,12 @@ public interface WorkoutSetRepository extends JpaRepository<WorkoutSet, Long> {
             ORDER BY exercise_id, completed_at DESC, id DESC
             """, nativeQuery = true)
     List<WorkoutSet> findLatestWorkingSetsByExerciseIds(@Param("exerciseIds") Collection<Long> exerciseIds);
+
+    @Query("""
+            SELECT ws.session.id, COUNT(ws.id)
+            FROM WorkoutSet ws
+            WHERE ws.session.id IN :sessionIds
+            GROUP BY ws.session.id
+            """)
+    List<Object[]> countSetsBySessionIds(@Param("sessionIds") Collection<Long> sessionIds);
 }
