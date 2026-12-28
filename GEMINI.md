@@ -43,6 +43,7 @@ Este subproyecto corre en **HarmonyOS Lite Wearable (LiteOS, Modelo FA)** sobre 
   - `deviceType`: `["liteWearable"]`
   - Estructura base: `entry/src/main/js/MainAbility/pages/<pantalla>/{<pantalla>.hml, <pantalla>.css, <pantalla>.js}`
 - **Red:** Usar exclusivamente `import fetch from '@system.fetch';` sobre **HTTPS** (nunca HTTP en texto plano).
+  - **Comprobado en dispositivo físico (GT 5):** `@system.fetch` enruta códigos HTTP distintos de `200` (por ejemplo `201 Created`) al callback `fail(data, 201)` en lugar de `success`, y puede no invocar `complete()` tras `fail()`. Por ello, todos los endpoints `/api/v1/watch/...` deben responder **`HTTP 200 OK`**, y el cliente del reloj debe liberar su estado de carga (`isLoading`/`isSaving`) tanto en `success` como en `fail`.
 - **Límite estricto de payload:** `@system.fetch` tiene un tope de **6 KB** por petición/respuesta. Consumir solo endpoints dedicados `/api/v1/watch/...` con JSONs ultra compactos (objetivo `< 2 KB`).
 - **UI/UX para reloj:** Pantalla circular (tema oscuro), controles grandes para usar en el gym, textos cortos sin desbordes y aprovechar componentes nativos compatibles con la corona giratoria (`list`, `slider`, `swiper`) cuando tenga sentido.
 
@@ -55,7 +56,7 @@ Este subproyecto corre en **HarmonyOS Lite Wearable (LiteOS, Modelo FA)** sobre 
 - **Seguridad:** Proyecto de uso personal. Autenticación ligera sobre HTTPS mediante header `X-API-Key` (leído desde variable de entorno, nunca hardcodeado) o JWT simple si se requiere después.
 - **Contrato de endpoints (dos familias en el mismo servicio):**
   - `/api/v1/...`: Endpoints completos para la app Android (gestión de planes, días, catálogo de ejercicios, historial detallado, estadísticas).
-  - `/api/v1/watch/...`: Endpoints optimizados para el Watch GT 5 con DTOs mínimos (nombres cortos, sin metadatos innecesarios, respuestas siempre `< 2 KB`).
+  - `/api/v1/watch/...`: Endpoints optimizados para el Watch GT 5 con DTOs mínimos (nombres cortos, sin metadatos innecesarios, respuestas siempre `< 2 KB`, y código de éxito **`HTTP 200 OK`** incluso en `POST` por compatibilidad con `@system.fetch`).
 - **Reglas de dominio (referencia: Alpha Progression):**
   - **Separar plantilla de ejecución:** Distinguir claramente el plan teórico (`routine_plans`, `routine_days`, `routine_day_exercises`) del registro histórico real (`workout_sessions`, `workout_sets`).
   - **Pesos negativos obligatorios:** Los ejercicios asistidos (ej. *Assisted Pull-Ups*) registran contrapeso negativo (`-24.0 kg`, `-32.0 kg`). El campo `weight_kg` debe ser `DECIMAL(5,2)` permitiendo valores negativos, y el catálogo `exercises` debe incluir la bandera `is_assisted`.
