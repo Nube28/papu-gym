@@ -10,8 +10,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -74,9 +79,20 @@ private fun PapuGymNavApp(container: AppContainer) {
                 factory = HomeViewModel.Factory(container.gymRepository, container.serverConfigStore)
             )
             val state by vm.uiState.collectAsStateWithLifecycle()
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        vm.refresh()
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
             HomeScreen(
                 state = state,
                 onRefresh = vm::refresh,
+                onRetryWakeup = vm::retryAfterWakeup,
                 onDayClick = { dayId -> navController.navigate("day/$dayId") },
                 onResumeActiveSession = { sessionLocalId, dayId ->
                     navController.navigate("workout/$sessionLocalId/$dayId")
@@ -125,6 +141,26 @@ private fun PapuGymNavApp(container: AppContainer) {
                 )
             )
             val state by vm.uiState.collectAsStateWithLifecycle()
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_RESUME -> vm.startForegroundSync()
+                        Lifecycle.Event.ON_PAUSE -> vm.stopForegroundSync()
+                        else -> Unit
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose {
+                    lifecycleOwner.lifecycle.removeObserver(observer)
+                    vm.stopForegroundSync()
+                }
+            }
+            LaunchedEffect(state.closedRemotely) {
+                if (state.closedRemotely) {
+                    navController.popBackStack("home", inclusive = false)
+                }
+            }
             ActiveWorkoutScreen(
                 state = state,
                 onBack = { navController.popBackStack() },

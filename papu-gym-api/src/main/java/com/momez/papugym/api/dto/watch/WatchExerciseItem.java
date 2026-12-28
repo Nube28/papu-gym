@@ -10,6 +10,7 @@ public record WatchExerciseItem(
         String tr,
         int rest,
         BigDecimal lw,
-        Integer lr
+        Integer lr,
+        int dn
 ) {
 }

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.momez.papugym.data.local.ExerciseHistoryCacheEntity
 import com.momez.papugym.data.local.RoutineDayExerciseEntity
 import com.momez.papugym.data.local.WorkoutSetEntity
+import com.momez.papugym.data.repository.ActiveSessionSyncStatus
 import com.momez.papugym.data.repository.GymRepository
 import com.momez.papugym.util.RestTimerNotifier
 import kotlinx.coroutines.Job
@@ -44,7 +45,8 @@ data class ActiveWorkoutUiState(
     val pendingSyncCount: Int = 0,
     val restTimer: RestTimerState = RestTimerState(),
     val feedbackMessage: String? = null,
-    val isFinishing: Boolean = false
+    val isFinishing: Boolean = false,
+    val closedRemotely: Boolean = false
 )
 
 class ActiveWorkoutViewModel(
@@ -59,8 +61,10 @@ class ActiveWorkoutViewModel(
     private val restTimer = MutableStateFlow(RestTimerState())
     private val feedbackMessage = MutableStateFlow<String?>(null)
     private val isFinishing = MutableStateFlow(false)
+    private val closedRemotely = MutableStateFlow(false)
 
     private var timerJob: Job? = null
+    private var foregroundSyncJob: Job? = null
 
     private val dataFlow = combine(
         dayName,
@@ -72,13 +76,20 @@ class ActiveWorkoutViewModel(
         WorkoutDbSnapshot(name, exercises, sets, historyList, pending)
     }
 
+    private val uiFlagsFlow = combine(
+        feedbackMessage,
+        isFinishing,
+        closedRemotely
+    ) { feedback, finishing, closed ->
+        UiFlags(feedback, finishing, closed)
+    }
+
     val uiState: StateFlow<ActiveWorkoutUiState> = combine(
         dataFlow,
         drafts,
         restTimer,
-        feedbackMessage,
-        isFinishing
-    ) { snap, currentDrafts, timer, feedback, finishing ->
+        uiFlagsFlow
+    ) { snap, currentDrafts, timer, flags ->
         val setsMap = snap.sets.groupBy { it.exerciseId }
         val historyMap = snap.historyList.associateBy { it.exerciseId }
 
@@ -98,8 +109,9 @@ class ActiveWorkoutViewModel(
             drafts = resolvedDrafts,
             pendingSyncCount = snap.pending,
             restTimer = timer,
-            feedbackMessage = feedback,
-            isFinishing = finishing
+            feedbackMessage = flags.feedback,
+            isFinishing = flags.finishing,
+            closedRemotely = flags.closed
         )
     }.stateIn(
         scope = viewModelScope,
@@ -110,9 +122,11 @@ class ActiveWorkoutViewModel(
     init {
         viewModelScope.launch {
             repository.getDayById(dayId)?.let { dayName.value = it.name }
-            val active = repository.observeActiveSession()
-            repository.refreshHistoryForDay(dayId = dayId, excludeRemoteSessionId = null)
-            active // kept referenced cleanly
+            val session = repository.getSessionByLocalId(sessionLocalId)
+            repository.refreshHistoryForDay(
+                dayId = dayId,
+                excludeRemoteSessionId = session?.remoteId
+            )
         }
     }
 
@@ -238,10 +252,33 @@ class ActiveWorkoutViewModel(
         restTimer.value = RestTimerState()
     }
 
+    fun startForegroundSync() {
+        if (foregroundSyncJob?.isActive == true) return
+        foregroundSyncJob = viewModelScope.launch {
+            while (true) {
+                if (!isFinishing.value && !closedRemotely.value) {
+                    val status = repository.syncActiveSession(sessionLocalId)
+                    if (status == ActiveSessionSyncStatus.CLOSED_REMOTELY) {
+                        skipRestTimer()
+                        closedRemotely.value = true
+                        break
+                    }
+                }
+                delay(8_000)
+            }
+        }
+    }
+
+    fun stopForegroundSync() {
+        foregroundSyncJob?.cancel()
+        foregroundSyncJob = null
+    }
+
     fun finishWorkout(notes: String?, onFinished: () -> Unit) {
         if (isFinishing.value) return
         viewModelScope.launch {
             isFinishing.value = true
+            stopForegroundSync()
             skipRestTimer()
             repository.finishSession(sessionLocalId, notes)
             isFinishing.value = false
@@ -287,9 +324,16 @@ class ActiveWorkoutViewModel(
     }
 
     override fun onCleared() {
+        stopForegroundSync()
         timerJob?.cancel()
         super.onCleared()
     }
+
+    private data class UiFlags(
+        val feedback: String?,
+        val finishing: Boolean,
+        val closed: Boolean
+    )
 
     private data class WorkoutDbSnapshot(
         val dayName: String,

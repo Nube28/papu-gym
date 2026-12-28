@@ -140,6 +140,8 @@ export default {
         alarmHandle: null,
         finishHandle: null,
         crownHandle: null,
+        syncHandle: null,
+        isSilentSyncing: false,
 
         confirmSessionText: '',
         finishFeedback: '',
@@ -156,17 +158,94 @@ export default {
             this.activateCrownFor('dayList');
         } else if (this.viewMode === 'list') {
             this.activateCrownFor('exerciseList');
+            this.startWatchSync();
+            this.syncCurrentDaySilent();
+        } else if (this.viewMode === 'set') {
+            this.startWatchSync();
+            this.syncCurrentDaySilent();
         }
     },
 
     onHide: function () {
         this.releaseAllCrownFocus();
+        this.stopWatchSync();
     },
 
     onDestroy: function () {
         this.clearRestTimer();
         this.releaseAllCrownFocus();
+        this.stopWatchSync();
         setKeepScreenOnSafe(false);
+    },
+
+    startWatchSync: function () {
+        if (this.syncHandle !== null) {
+            return;
+        }
+        var self = this;
+        this.syncHandle = setInterval(function () {
+            if (self.viewMode === 'list' || self.viewMode === 'set') {
+                self.syncCurrentDaySilent();
+            }
+        }, 12000);
+    },
+
+    stopWatchSync: function () {
+        if (this.syncHandle !== null) {
+            clearInterval(this.syncHandle);
+            this.syncHandle = null;
+        }
+    },
+
+    syncCurrentDaySilent: function () {
+        if (this.isLoading || this.isSaving || this.isFinishing || this.isSilentSyncing || !this.dayId) {
+            return;
+        }
+        this.isSilentSyncing = true;
+        var self = this;
+        var hadSession = this.sessionId !== null;
+
+        fetchWatchDay(
+            this.dayId,
+            function (payload) {
+                var newSid = payload.sid !== undefined ? payload.sid : null;
+                if (hadSession && newSid === null) {
+                    self.stopWatchSync();
+                    self.sessionId = null;
+                    self.hasActiveSession = false;
+                    self.exercises = [];
+                    self.viewMode = 'days';
+                    setTimeout(function () {
+                        self.loadPlan(false);
+                    }, 0);
+                    return;
+                }
+
+                self.sessionId = newSid;
+                self.hasActiveSession = newSid !== null;
+                self.headerTitle = payload.day || self.headerTitle;
+
+                var rawList = payload.ex || [];
+                var mapped = [];
+                for (var i = 0; i < rawList.length; i++) {
+                    var item = rawList[i];
+                    var serverDone = (item.dn !== undefined && item.dn !== null) ? Number(item.dn) : 0;
+                    mapped.push(buildExerciseRow(item, serverDone));
+                    if (self.viewMode === 'set' && self.selectedId === item.id) {
+                        self.selectedDoneSets = serverDone;
+                        self.refreshSetLabels();
+                    }
+                }
+                self.exercises = mapped;
+                self.statusText = mapped.length + ' ejercicios' + (self.sessionId ? ' · Sesion #' + self.sessionId : '');
+            },
+            function () {
+                // Silencioso: ignorar fallo transitorio en polling
+            },
+            function () {
+                self.isSilentSyncing = false;
+            }
+        );
     },
 
     setRotationSafe: function (refName, enabled) {
@@ -267,6 +346,7 @@ export default {
 
     openDayPicker: function () {
         this.clearRestTimer();
+        this.stopWatchSync();
         setKeepScreenOnSafe(false);
         this.viewMode = 'days';
         this.loadPlan(false);
@@ -306,13 +386,16 @@ export default {
                 var mapped = [];
                 for (var j = 0; j < rawList.length; j++) {
                     var item = rawList[j];
-                    var keptDone = self.hasActiveSession ? (previousDoneById[item.id] || 0) : 0;
-                    mapped.push(buildExerciseRow(item, keptDone));
+                    var serverDone = (item.dn !== undefined && item.dn !== null)
+                        ? Number(item.dn)
+                        : (self.hasActiveSession ? (previousDoneById[item.id] || 0) : 0);
+                    mapped.push(buildExerciseRow(item, serverDone));
                 }
                 self.exercises = mapped;
                 self.statusText = mapped.length + ' ejercicios' + (self.sessionId ? ' · Sesion #' + self.sessionId : '');
                 if (self.viewMode === 'list') {
                     self.activateCrownFor('exerciseList');
+                    self.startWatchSync();
                 }
             },
             function (errMsg) {
@@ -468,6 +551,7 @@ export default {
             return;
         }
         this.releaseAllCrownFocus();
+        this.stopWatchSync();
         this.finishFeedback = '';
         this.finishButtonText = 'Si, terminar';
         this.confirmSessionText = this.headerTitle + ' · #' + this.sessionId;
@@ -477,6 +561,7 @@ export default {
     cancelFinishConfirm: function () {
         this.viewMode = 'list';
         this.activateCrownFor('exerciseList');
+        this.startWatchSync();
     },
 
     confirmFinishSession: function () {
@@ -512,6 +597,7 @@ export default {
     startRestTimer: function (seconds) {
         this.clearRestTimer();
         this.releaseAllCrownFocus();
+        this.stopWatchSync();
         this.timerLabel = 'DESCANSO';
         this.timerRemaining = seconds > 0 ? seconds : 60;
         this.timerDisplay = formatSeconds(this.timerRemaining);
@@ -550,6 +636,7 @@ export default {
             setKeepScreenOnSafe(false);
             if (self.viewMode === 'timer') {
                 self.viewMode = 'set';
+                self.startWatchSync();
             }
         }, 2200);
     },
@@ -577,6 +664,7 @@ export default {
         this.clearRestTimer();
         setKeepScreenOnSafe(false);
         this.viewMode = 'set';
+        this.startWatchSync();
     },
 
     backToList: function () {
@@ -584,6 +672,8 @@ export default {
         setKeepScreenOnSafe(false);
         this.viewMode = 'list';
         this.activateCrownFor('exerciseList');
+        this.startWatchSync();
+        this.syncCurrentDaySilent();
     },
 
     clearRestTimer: function () {

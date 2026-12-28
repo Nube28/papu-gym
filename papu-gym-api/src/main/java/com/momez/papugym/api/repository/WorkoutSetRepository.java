@@ -52,4 +52,13 @@ public interface WorkoutSetRepository extends JpaRepository<WorkoutSet, Long> {
             GROUP BY ws.session.id
             """)
     List<Object[]> countSetsBySessionIds(@Param("sessionIds") Collection<Long> sessionIds);
+
+    @Query("""
+            SELECT ws.exercise.id, COUNT(ws.id)
+            FROM WorkoutSet ws
+            WHERE ws.session.id = :sessionId
+              AND ws.warmup = false
+            GROUP BY ws.exercise.id
+            """)
+    List<Object[]> countWorkingSetsByExerciseInSession(@Param("sessionId") Long sessionId);
 }

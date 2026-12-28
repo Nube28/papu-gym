@@ -8,6 +8,9 @@ import com.momez.papugym.data.local.RoutineDayExerciseEntity
 import com.momez.papugym.data.local.SessionEntity
 import com.momez.papugym.data.remote.ServerConfigStore
 import com.momez.papugym.data.repository.GymRepository
+import com.momez.papugym.data.repository.SyncState
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +37,17 @@ data class DayCardItem(
     val musclePreview: String
 )
 
+data class ServerWakeupState(
+    val active: Boolean = false,
+    val remainingSeconds: Int = 0,
+    val totalSeconds: Int = DEFAULT_ESTIMATE_SECONDS,
+    val readyToRetry: Boolean = false
+) {
+    companion object {
+        const val DEFAULT_ESTIMATE_SECONDS = 90
+    }
+}
+
 data class HomeUiState(
     val planName: String = "El papu plan",
     val weekCells: List<WeekDayCell> = emptyList(),
@@ -43,6 +57,7 @@ data class HomeUiState(
     val isRefreshing: Boolean = false,
     val statusBanner: String? = null,
     val isOffline: Boolean = false,
+    val wakeup: ServerWakeupState = ServerWakeupState(),
     val currentBaseUrl: String = "",
     val currentApiKey: String = ""
 )
@@ -55,7 +70,11 @@ class HomeViewModel(
     private val isRefreshing = MutableStateFlow(false)
     private val statusBanner = MutableStateFlow<String?>(null)
     private val isOffline = MutableStateFlow(false)
+    private val wakeupState = MutableStateFlow(ServerWakeupState())
     private val configRevision = MutableStateFlow(0)
+
+    private var wakeupTimerJob: Job? = null
+    private var healthPollJob: Job? = null
 
     private val dbFlow = combine(
         repository.observeActivePlan(),
@@ -67,13 +86,21 @@ class HomeViewModel(
         DbSnapshot(plan?.name, days, allExercises, activeSession, allSessions)
     }
 
+    private val statusFlow = combine(
+        isRefreshing,
+        statusBanner,
+        isOffline,
+        wakeupState,
+        configRevision
+    ) { refreshing, banner, offline, wakeup, _ ->
+        StatusSnapshot(refreshing, banner, offline, wakeup)
+    }
+
     val uiState: StateFlow<HomeUiState> = combine(
         dbFlow,
         repository.observePendingSyncCount(),
-        isRefreshing,
-        statusBanner,
-        isOffline
-    ) { snap, pendingCount, refreshing, banner, offline ->
+        statusFlow
+    ) { snap, pendingCount, st ->
         val exercisesByDay = snap.allExercises.groupBy { it.routineDayId }
         val dayCards = snap.days.map { day ->
             val list = exercisesByDay[day.id].orEmpty()
@@ -92,9 +119,10 @@ class HomeViewModel(
             days = dayCards,
             activeSession = snap.activeSession,
             pendingSyncCount = pendingCount,
-            isRefreshing = refreshing,
-            statusBanner = banner,
-            isOffline = offline,
+            isRefreshing = st.refreshing,
+            statusBanner = st.banner,
+            isOffline = st.offline,
+            wakeup = st.wakeup,
             currentBaseUrl = configStore.getBaseUrl(),
             currentApiKey = configStore.getApiKey()
         )
@@ -116,17 +144,105 @@ class HomeViewModel(
         if (isRefreshing.value) return
         viewModelScope.launch {
             isRefreshing.value = true
+
+            // Si Render tarda > 3.5 s en responder, probablemente estaba dormido (cold start)
+            val slowStartDetector = launch {
+                delay(3_500)
+                if (isRefreshing.value && !wakeupState.value.active) {
+                    startWakeupCountdown(ServerWakeupState.DEFAULT_ESTIMATE_SECONDS)
+                }
+            }
+
             val outcome = repository.refreshAll()
-            isOffline.value = !outcome.online
-            statusBanner.value = outcome.message
+            slowStartDetector.cancel()
             isRefreshing.value = false
+
+            when (outcome.state) {
+                SyncState.ONLINE -> {
+                    stopWakeupTracking()
+                    isOffline.value = false
+                    statusBanner.value = outcome.message
+                }
+
+                SyncState.WAKING_UP -> {
+                    isOffline.value = false
+                    statusBanner.value = null
+                    if (!wakeupState.value.active || wakeupState.value.readyToRetry) {
+                        startWakeupCountdown(75)
+                    }
+                    startHealthPolling()
+                }
+
+                SyncState.OFFLINE -> {
+                    stopWakeupTracking()
+                    isOffline.value = true
+                    statusBanner.value = outcome.message
+                }
+            }
         }
     }
 
+    fun retryAfterWakeup() {
+        healthPollJob?.cancel()
+        healthPollJob = null
+        refresh()
+    }
+
     fun saveServerConfig(baseUrl: String, apiKey: String) {
+        stopWakeupTracking()
         configStore.save(baseUrl, apiKey)
         configRevision.value += 1
         refresh()
+    }
+
+    private fun startWakeupCountdown(seconds: Int) {
+        wakeupTimerJob?.cancel()
+        val total = seconds.coerceAtLeast(15)
+        wakeupState.value = ServerWakeupState(
+            active = true,
+            remainingSeconds = total,
+            totalSeconds = total,
+            readyToRetry = false
+        )
+        wakeupTimerJob = viewModelScope.launch {
+            var remaining = total
+            while (remaining > 0 && wakeupState.value.active) {
+                delay(1_000)
+                remaining -= 1
+                wakeupState.value = wakeupState.value.copy(
+                    remainingSeconds = remaining,
+                    readyToRetry = remaining <= 0
+                )
+            }
+        }
+    }
+
+    private fun startHealthPolling() {
+        if (healthPollJob?.isActive == true) return
+        healthPollJob = viewModelScope.launch {
+            while (wakeupState.value.active) {
+                delay(8_000)
+                if (!wakeupState.value.active) break
+                if (repository.pingHealth()) {
+                    stopWakeupTracking()
+                    refresh()
+                    break
+                }
+            }
+        }
+    }
+
+    private fun stopWakeupTracking() {
+        wakeupTimerJob?.cancel()
+        wakeupTimerJob = null
+        healthPollJob?.cancel()
+        healthPollJob = null
+        wakeupState.value = ServerWakeupState()
+    }
+
+    override fun onCleared() {
+        stopWakeupTracking()
+        super.onCleared()
     }
 
     private fun parseLocalDate(iso: String): LocalDate? {
@@ -161,6 +277,13 @@ class HomeViewModel(
         val allExercises: List<RoutineDayExerciseEntity>,
         val activeSession: SessionEntity?,
         val allSessions: List<SessionEntity>
+    )
+
+    private data class StatusSnapshot(
+        val refreshing: Boolean,
+        val banner: String?,
+        val offline: Boolean,
+        val wakeup: ServerWakeupState
     )
 
     class Factory(

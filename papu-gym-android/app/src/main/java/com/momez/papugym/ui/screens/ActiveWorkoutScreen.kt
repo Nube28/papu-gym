@@ -463,7 +463,7 @@ private fun WorkoutExerciseCard(
                     onValueChange = onWeightChange,
                     label = { Text("KG") },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center

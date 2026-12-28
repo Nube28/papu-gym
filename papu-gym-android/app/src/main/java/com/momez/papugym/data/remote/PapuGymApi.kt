@@ -10,6 +10,9 @@ import retrofit2.http.Query
 
 interface PapuGymApi {
 
+    @GET("actuator/health")
+    suspend fun checkHealth(): Response<Unit>
+
     @GET("api/v1/plans/active")
     suspend fun getActivePlan(): ActivePlanDto
 

@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -106,6 +107,7 @@ public class WatchWorkoutService {
                 .orElse(null);
 
         Map<Long, WorkoutSet> latestSetsByExerciseId = loadLatestWorkingSets(dayExercises);
+        Map<Long, Integer> doneSetsByExerciseId = loadDoneWorkingSetsInSession(activeSessionId);
 
         List<WatchExerciseItem> items = dayExercises.stream()
                 .map(rde -> {
@@ -119,7 +121,8 @@ public class WatchWorkoutService {
                             rde.getTargetReps(),
                             rde.getDefaultRestSeconds(),
                             lastSet != null ? lastSet.getWeightKg() : null,
-                            lastSet != null ? (int) lastSet.getReps() : null
+                            lastSet != null ? (int) lastSet.getReps() : null,
+                            doneSetsByExerciseId.getOrDefault(exerciseId, 0)
                     );
                 })
                 .toList();
@@ -196,6 +199,17 @@ public class WatchWorkoutService {
                         rde -> rde.getRoutineDay().getId(),
                         Collectors.counting()
                 ));
+    }
+
+    private Map<Long, Integer> loadDoneWorkingSetsInSession(Long activeSessionId) {
+        if (activeSessionId == null) {
+            return Collections.emptyMap();
+        }
+        Map<Long, Integer> counts = new HashMap<>();
+        for (Object[] row : workoutSetRepository.countWorkingSetsByExerciseInSession(activeSessionId)) {
+            counts.put((Long) row[0], ((Number) row[1]).intValue());
+        }
+        return counts;
     }
 
     private Map<Long, WorkoutSet> loadLatestWorkingSets(List<RoutineDayExercise> dayExercises) {

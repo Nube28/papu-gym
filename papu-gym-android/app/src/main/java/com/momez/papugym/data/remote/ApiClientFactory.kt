@@ -36,9 +36,9 @@ object ApiClientFactory {
 
         val clientBuilder = OkHttpClient.Builder()
             .addInterceptor(dynamicHostAndAuthInterceptor)
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .writeTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .writeTimeout(20, TimeUnit.SECONDS)
 
         if (BuildConfig.DEBUG) {
             clientBuilder.addInterceptor(

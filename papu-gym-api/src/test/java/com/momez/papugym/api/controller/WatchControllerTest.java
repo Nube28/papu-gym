@@ -57,13 +57,13 @@ class WatchControllerTest {
                 8,
                 14L,
                 List.of(
-                        new WatchExerciseItem(1L, "Asst Pull-Up", true, 3, "8-10", 120, new BigDecimal("-24.00"), 10),
-                        new WatchExerciseItem(2L, "Inc DB Press", false, 3, "8-10", 120, new BigDecimal("22.50"), 10),
-                        new WatchExerciseItem(3L, "Leg Press", false, 3, "10-12", 120, new BigDecimal("140.00"), 12),
-                        new WatchExerciseItem(4L, "Cable Row", false, 3, "10-12", 90, new BigDecimal("55.00"), 10),
-                        new WatchExerciseItem(5L, "RDL", false, 3, "8-10", 120, new BigDecimal("80.00"), 8),
-                        new WatchExerciseItem(6L, "Lat Raises", false, 3, "12-15", 60, new BigDecimal("10.00"), 15),
-                        new WatchExerciseItem(7L, "Tri Pushdown", false, 3, "10-12", 60, new BigDecimal("30.00"), 12)
+                        new WatchExerciseItem(1L, "Asst Pull-Up", true, 3, "8-10", 120, new BigDecimal("-24.00"), 10, 2),
+                        new WatchExerciseItem(2L, "Inc DB Press", false, 3, "8-10", 120, new BigDecimal("22.50"), 10, 1),
+                        new WatchExerciseItem(3L, "Leg Press", false, 3, "10-12", 120, new BigDecimal("140.00"), 12, 0),
+                        new WatchExerciseItem(4L, "Cable Row", false, 3, "10-12", 90, new BigDecimal("55.00"), 10, 0),
+                        new WatchExerciseItem(5L, "RDL", false, 3, "8-10", 120, new BigDecimal("80.00"), 8, 0),
+                        new WatchExerciseItem(6L, "Lat Raises", false, 3, "12-15", 60, new BigDecimal("10.00"), 15, 0),
+                        new WatchExerciseItem(7L, "Tri Pushdown", false, 3, "10-12", 60, new BigDecimal("30.00"), 12, 0)
                 )
         );
         when(watchWorkoutService.getWatchDay(2L)).thenReturn(dayResponse);
@@ -75,6 +75,7 @@ class WatchControllerTest {
                 .andExpect(jsonPath("$.week").value(8))
                 .andExpect(jsonPath("$.ex[0].asst").value(true))
                 .andExpect(jsonPath("$.ex[0].lw").value(-24.00))
+                .andExpect(jsonPath("$.ex[0].dn").value(2))
                 .andReturn();
 
         int payloadBytes = result.getResponse().getContentAsString(StandardCharsets.UTF_8)

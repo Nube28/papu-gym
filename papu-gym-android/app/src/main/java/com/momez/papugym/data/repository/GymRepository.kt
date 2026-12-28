@@ -16,14 +16,32 @@ import com.momez.papugym.data.remote.WorkoutSetDto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+import retrofit2.HttpException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.Locale
 import java.util.UUID
 
+enum class SyncState {
+    ONLINE,
+    WAKING_UP,
+    OFFLINE
+}
+
+enum class ActiveSessionSyncStatus {
+    UPDATED,
+    NO_CHANGE,
+    CLOSED_REMOTELY,
+    OFFLINE
+}
+
 data class SyncOutcome(
     val online: Boolean,
+    val state: SyncState = if (online) SyncState.ONLINE else SyncState.OFFLINE,
     val message: String? = null
 )
 
@@ -44,6 +62,18 @@ class GymRepository(
 
     suspend fun getDayById(dayId: Long): RoutineDayEntity? = withContext(Dispatchers.IO) {
         dao.getDayById(dayId)
+    }
+
+    suspend fun getSessionByLocalId(localId: String): SessionEntity? = withContext(Dispatchers.IO) {
+        dao.getSessionByLocalId(localId)
+    }
+
+    suspend fun pingHealth(): Boolean = withContext(Dispatchers.IO) {
+        try {
+            api.checkHealth().isSuccessful
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /**
@@ -154,11 +184,49 @@ class GymRepository(
 
             SyncOutcome(
                 online = true,
+                state = SyncState.ONLINE,
                 message = if (pendingOk) null else "Sincronizado con advertencias"
+            )
+        } catch (e: SocketTimeoutException) {
+            SyncOutcome(
+                online = false,
+                state = SyncState.WAKING_UP,
+                message = "El servidor estaba dormido y está arrancando..."
+            )
+        } catch (e: HttpException) {
+            when (e.code()) {
+                401, 403 -> SyncOutcome(
+                    online = false,
+                    state = SyncState.OFFLINE,
+                    message = "X-API-Key inválida (${e.code()}). Revísala en ⚙️"
+                )
+                502, 503, 504 -> SyncOutcome(
+                    online = false,
+                    state = SyncState.WAKING_UP,
+                    message = "Render está despertando el backend (${e.code()})..."
+                )
+                else -> SyncOutcome(
+                    online = false,
+                    state = SyncState.OFFLINE,
+                    message = "Error del servidor (HTTP ${e.code()})"
+                )
+            }
+        } catch (_: UnknownHostException) {
+            SyncOutcome(
+                online = false,
+                state = SyncState.OFFLINE,
+                message = "Modo offline (sin conexión a internet)"
+            )
+        } catch (_: ConnectException) {
+            SyncOutcome(
+                online = false,
+                state = SyncState.OFFLINE,
+                message = "Modo offline (no se pudo conectar al servidor)"
             )
         } catch (e: Exception) {
             SyncOutcome(
                 online = false,
+                state = SyncState.OFFLINE,
                 message = "Modo offline (${e.localizedMessage ?: "sin conexión"})"
             )
         }
@@ -299,6 +367,79 @@ class GymRepository(
 
     suspend fun syncPending(): Boolean = withContext(Dispatchers.IO) {
         syncPendingInternal()
+    }
+
+    /**
+     * Sincronización ligera en primer plano durante una sesión activa:
+     * sube pendientes locales, trae series nuevas hechas en el Watch GT 5 y detecta cierre remoto.
+     */
+    suspend fun syncActiveSession(sessionLocalId: String): ActiveSessionSyncStatus = withContext(Dispatchers.IO) {
+        syncPendingInternal()
+        val localSession = dao.getSessionByLocalId(sessionLocalId)
+            ?: return@withContext ActiveSessionSyncStatus.NO_CHANGE
+
+        val remoteId = localSession.remoteId
+            ?: return@withContext ActiveSessionSyncStatus.OFFLINE
+
+        try {
+            val response = api.getActiveSession()
+            if (response.code() == 204) {
+                if (localSession.syncStatus == SyncStatus.SYNCED && localSession.finishedAtIso == null) {
+                    dao.upsertSession(
+                        localSession.copy(
+                            finishedAtIso = OffsetDateTime.now(ZoneOffset.UTC).toString(),
+                            syncStatus = SyncStatus.SYNCED
+                        )
+                    )
+                    return@withContext ActiveSessionSyncStatus.CLOSED_REMOTELY
+                }
+                return@withContext ActiveSessionSyncStatus.NO_CHANGE
+            }
+
+            if (!response.isSuccessful) {
+                return@withContext ActiveSessionSyncStatus.OFFLINE
+            }
+
+            val remoteActive = response.body() ?: return@withContext ActiveSessionSyncStatus.NO_CHANGE
+            if (remoteActive.id != remoteId) {
+                if (localSession.syncStatus == SyncStatus.SYNCED && localSession.finishedAtIso == null) {
+                    dao.upsertSession(
+                        localSession.copy(
+                            finishedAtIso = OffsetDateTime.now(ZoneOffset.UTC).toString(),
+                            syncStatus = SyncStatus.SYNCED
+                        )
+                    )
+                    return@withContext ActiveSessionSyncStatus.CLOSED_REMOTELY
+                }
+                return@withContext ActiveSessionSyncStatus.NO_CHANGE
+            }
+
+            var addedAny = false
+            for (remoteSet in remoteActive.sets) {
+                val existing = dao.getSetByRemoteId(remoteSet.id)
+                if (existing == null) {
+                    dao.upsertSet(
+                        WorkoutSetEntity(
+                            localId = "remote-set-${remoteSet.id}",
+                            remoteId = remoteSet.id,
+                            sessionLocalId = sessionLocalId,
+                            exerciseId = remoteSet.exerciseId,
+                            setNumber = remoteSet.setNumber,
+                            weightKg = remoteSet.weightKg,
+                            reps = remoteSet.reps,
+                            isWarmup = remoteSet.isWarmup,
+                            completedAtIso = remoteSet.completedAt,
+                            syncStatus = SyncStatus.SYNCED
+                        )
+                    )
+                    addedAny = true
+                }
+            }
+
+            if (addedAny) ActiveSessionSyncStatus.UPDATED else ActiveSessionSyncStatus.NO_CHANGE
+        } catch (_: Exception) {
+            ActiveSessionSyncStatus.OFFLINE
+        }
     }
 
     private suspend fun syncPendingInternal(): Boolean {
