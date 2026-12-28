@@ -47,4 +47,10 @@ interface PapuGymApi {
         @Path("id") exerciseId: Long,
         @Query("excludeSessionId") excludeSessionId: Long? = null
     ): ExerciseLastSetsDto
+
+    @GET("api/v1/exercises/{id}/history")
+    suspend fun getExerciseHistory(
+        @Path("id") exerciseId: Long,
+        @Query("limit") limit: Int = 15
+    ): ExerciseHistoryDto
 }

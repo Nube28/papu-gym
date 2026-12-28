@@ -1,6 +1,8 @@
 package com.momez.papugym.api.service;
 
+import com.momez.papugym.api.dto.ExerciseHistoryResponse;
 import com.momez.papugym.api.dto.ExerciseLastSetsResponse;
+import com.momez.papugym.api.dto.ExerciseSessionHistoryItem;
 import com.momez.papugym.api.dto.WorkoutSetResponse;
 import com.momez.papugym.api.entity.Exercise;
 import com.momez.papugym.api.entity.WorkoutSession;
@@ -17,7 +19,10 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class ExerciseHistoryService {
@@ -89,6 +94,74 @@ public class ExerciseHistoryService {
                 lastSessionDate,
                 estimated10RmKg,
                 setResponses
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public ExerciseHistoryResponse getExerciseHistory(Long exerciseId, int limit) {
+        Exercise exercise = exerciseRepository.findById(exerciseId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Ejercicio no encontrado con id: " + exerciseId));
+
+        int safeLimit = Math.max(1, Math.min(limit, 50));
+        List<WorkoutSet> allSets = workoutSetRepository.findAllWithSessionByExerciseId(exerciseId);
+
+        Map<Long, List<WorkoutSet>> setsBySessionId = new LinkedHashMap<>();
+        for (WorkoutSet ws : allSets) {
+            setsBySessionId.computeIfAbsent(ws.getSession().getId(), ignored -> new ArrayList<>()).add(ws);
+        }
+
+        int totalWorkouts = setsBySessionId.size();
+        BigDecimal latestWeightKg = null;
+        BigDecimal best10RmKg = null;
+        List<ExerciseSessionHistoryItem> sessionItems = new ArrayList<>();
+
+        for (List<WorkoutSet> sessionSets : setsBySessionId.values()) {
+            WorkoutSession session = sessionSets.getFirst().getSession();
+            OffsetDateTime sessionDate = session.getFinishedAt() != null
+                    ? session.getFinishedAt()
+                    : session.getStartedAt();
+            BigDecimal session10Rm = calculateEstimated10Rm(sessionSets);
+
+            if (session10Rm != null && (best10RmKg == null || session10Rm.compareTo(best10RmKg) > 0)) {
+                best10RmKg = session10Rm;
+            }
+            if (latestWeightKg == null) {
+                for (WorkoutSet ws : sessionSets) {
+                    if (!ws.isWarmup()) {
+                        latestWeightKg = ws.getWeightKg();
+                        break;
+                    }
+                }
+                if (latestWeightKg == null && !sessionSets.isEmpty()) {
+                    latestWeightKg = sessionSets.getFirst().getWeightKg();
+                }
+            }
+
+            if (sessionItems.size() < safeLimit) {
+                String dayName = session.getRoutineDay() != null ? session.getRoutineDay().getName() : null;
+                List<WorkoutSetResponse> responses = sessionSets.stream()
+                        .map(WorkoutSessionService::toWorkoutSetResponse)
+                        .toList();
+                sessionItems.add(new ExerciseSessionHistoryItem(
+                        session.getId(),
+                        dayName,
+                        sessionDate,
+                        session10Rm,
+                        responses
+                ));
+            }
+        }
+
+        return new ExerciseHistoryResponse(
+                exercise.getId(),
+                exercise.getName(),
+                exercise.getEquipment(),
+                exercise.isAssisted(),
+                totalWorkouts,
+                latestWeightKg,
+                best10RmKg,
+                sessionItems
         );
     }
 

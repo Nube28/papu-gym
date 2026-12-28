@@ -27,10 +27,12 @@ import androidx.navigation.navArgument
 import com.momez.papugym.di.AppContainer
 import com.momez.papugym.ui.screens.ActiveWorkoutScreen
 import com.momez.papugym.ui.screens.DayDetailScreen
+import com.momez.papugym.ui.screens.ExerciseHistoryScreen
 import com.momez.papugym.ui.screens.HomeScreen
 import com.momez.papugym.ui.theme.PapuGymTheme
 import com.momez.papugym.ui.viewmodel.ActiveWorkoutViewModel
 import com.momez.papugym.ui.viewmodel.DayDetailViewModel
+import com.momez.papugym.ui.viewmodel.ExerciseHistoryViewModel
 import com.momez.papugym.ui.viewmodel.HomeViewModel
 
 class MainActivity : ComponentActivity() {
@@ -119,6 +121,9 @@ private fun PapuGymNavApp(container: AppContainer) {
                             popUpTo("home")
                         }
                     }
+                },
+                onExerciseHistoryClick = { exerciseId ->
+                    navController.navigate("exercise/$exerciseId")
                 }
             )
         }
@@ -164,13 +169,16 @@ private fun PapuGymNavApp(container: AppContainer) {
             ActiveWorkoutScreen(
                 state = state,
                 onBack = { navController.popBackStack() },
-                onWeightChange = vm::updateWeightText,
-                onAdjustWeight = vm::adjustWeight,
-                onToggleSign = vm::toggleWeightSign,
-                onRepsChange = vm::updateRepsText,
-                onAdjustReps = vm::adjustReps,
-                onToggleWarmup = vm::toggleWarmup,
-                onLogSet = vm::logSet,
+                onSelectExercise = vm::selectExercise,
+                onUpdateRowWeight = vm::updateRowWeight,
+                onUpdateRowReps = vm::updateRowReps,
+                onAddWarmup = vm::addWarmupRow,
+                onAddExtraSet = vm::addExtraWorkingRow,
+                onCompleteRow = vm::completeRow,
+                onOpenExerciseHistory = { exerciseId ->
+                    navController.navigate("exercise/$exerciseId")
+                },
+                onStartManualTimer = vm::startManualRestForSelected,
                 onAdjustRestTimer = vm::adjustRestTimer,
                 onSkipRestTimer = vm::skipRestTimer,
                 onFinishWorkout = { notes ->
@@ -178,6 +186,22 @@ private fun PapuGymNavApp(container: AppContainer) {
                         navController.popBackStack("home", inclusive = false)
                     }
                 }
+            )
+        }
+
+        composable(
+            route = "exercise/{exerciseId}",
+            arguments = listOf(navArgument("exerciseId") { type = NavType.LongType })
+        ) { backStackEntry ->
+            val exerciseId = backStackEntry.arguments?.getLong("exerciseId") ?: return@composable
+            val vm: ExerciseHistoryViewModel = viewModel(
+                factory = ExerciseHistoryViewModel.Factory(exerciseId, container.gymRepository)
+            )
+            val state by vm.uiState.collectAsStateWithLifecycle()
+            ExerciseHistoryScreen(
+                state = state,
+                onClose = { navController.popBackStack() },
+                onRetry = vm::load
             )
         }
     }

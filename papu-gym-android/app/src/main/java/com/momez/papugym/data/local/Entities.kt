@@ -83,5 +83,6 @@ data class ExerciseHistoryCacheEntity(
     val isAssisted: Boolean,
     val lastSessionDateIso: String?,
     val estimated10RmKg: Double?,
-    val summaryLine: String
+    val summaryLine: String,
+    val setsJson: String = "[]"
 )

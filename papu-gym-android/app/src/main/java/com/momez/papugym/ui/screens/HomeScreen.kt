@@ -1,7 +1,6 @@
 package com.momez.papugym.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,38 +13,32 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,22 +52,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.momez.papugym.ui.theme.PapuAmber
-import com.momez.papugym.ui.theme.PapuAmberDark
+import androidx.compose.ui.unit.sp
 import com.momez.papugym.ui.theme.PapuBg
-import com.momez.papugym.ui.theme.PapuBlue
 import com.momez.papugym.ui.theme.PapuCard
 import com.momez.papugym.ui.theme.PapuCardElevated
-import com.momez.papugym.ui.theme.PapuGreen
-import com.momez.papugym.ui.theme.PapuGreenDark
-import com.momez.papugym.ui.theme.PapuOutline
+import com.momez.papugym.ui.theme.PapuDivider
+import com.momez.papugym.ui.theme.PapuOchre
+import com.momez.papugym.ui.theme.PapuOchreDark
+import com.momez.papugym.ui.theme.PapuSage
+import com.momez.papugym.ui.theme.PapuSageLight
+import com.momez.papugym.ui.theme.PapuSageMuted
 import com.momez.papugym.ui.theme.PapuTextPrimary
 import com.momez.papugym.ui.theme.PapuTextSecondary
+import com.momez.papugym.ui.theme.PapuTextTertiary
 import com.momez.papugym.ui.viewmodel.DayCardItem
 import com.momez.papugym.ui.viewmodel.HomeUiState
 import com.momez.papugym.ui.viewmodel.ServerWakeupState
 import com.momez.papugym.ui.viewmodel.WeekDayCell
-import java.util.Locale
+import com.momez.papugym.util.WorkoutMath
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,67 +84,7 @@ fun HomeScreen(
     var showServerDialog by remember { mutableStateOf(false) }
 
     Scaffold(
-        containerColor = PapuBg,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.FitnessCenter,
-                            contentDescription = null,
-                            tint = PapuGreen,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = "Papu Gym",
-                            fontWeight = FontWeight.Bold,
-                            color = PapuTextPrimary
-                        )
-                    }
-                },
-                actions = {
-                    if (state.pendingSyncCount > 0) {
-                        Surface(
-                            color = PapuAmberDark,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.padding(end = 4.dp)
-                        ) {
-                            Text(
-                                text = "${state.pendingSyncCount} pend.",
-                                color = PapuAmber,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                    IconButton(onClick = onRefresh, enabled = !state.isRefreshing) {
-                        if (state.isRefreshing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = PapuGreen
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Sincronizar",
-                                tint = PapuTextPrimary
-                            )
-                        }
-                    }
-                    IconButton(onClick = { showServerDialog = true }) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = "Configurar servidor",
-                            tint = PapuTextSecondary
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = PapuBg)
-            )
-        }
+        containerColor = PapuBg
     ) { innerPadding ->
         PullToRefreshBox(
             isRefreshing = state.isRefreshing && !state.wakeup.active,
@@ -157,21 +92,22 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .statusBarsPadding()
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Calendario semanal
+                // 1. Tira semanal minimalista pegada arriba (sin caja contenedora pesada)
                 item {
-                    WeeklyCalendarStrip(cells = state.weekCells)
+                    MinimalWeeklyCalendar(cells = state.weekCells)
                 }
 
-                // Tarjeta de despertar de servidor Render (cold start con contador aproximado + Reintentar)
+                // 2. Wakeup Render (solo cuando despierta tras inactividad) u offline
                 if (state.wakeup.active) {
                     item {
-                        ServerWakeupCard(
+                        ServerWakeupStrip(
                             wakeup = state.wakeup,
                             isRefreshing = state.isRefreshing,
                             onRetry = onRetryWakeup
@@ -180,8 +116,8 @@ fun HomeScreen(
                 } else if (state.statusBanner != null) {
                     item {
                         Surface(
-                            color = if (state.isOffline) PapuAmberDark else PapuCard,
-                            shape = RoundedCornerShape(14.dp),
+                            color = PapuOchreDark,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -191,13 +127,13 @@ fun HomeScreen(
                                 Icon(
                                     imageVector = Icons.Default.CloudOff,
                                     contentDescription = null,
-                                    tint = PapuAmber,
-                                    modifier = Modifier.size(18.dp)
+                                    tint = PapuOchre,
+                                    modifier = Modifier.size(17.dp)
                                 )
                                 Spacer(Modifier.width(10.dp))
                                 Text(
                                     text = state.statusBanner,
-                                    color = PapuAmber,
+                                    color = PapuOchre,
                                     style = MaterialTheme.typography.bodySmall,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
@@ -207,123 +143,209 @@ fun HomeScreen(
                     }
                 }
 
-                // Banner sesión activa (iniciada en el reloj o en Android)
+                // 3. Banner sobrio de sesión en curso (reloj o celular)
                 val active = state.activeSession
                 if (active != null && active.routineDayId != null) {
                     item {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = PapuGreenDark),
-                            shape = RoundedCornerShape(18.dp),
+                        Surface(
+                            color = PapuSageMuted,
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.dp, PapuGreen.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                                .clickable {
+                                    onResumeActiveSession(active.localId, active.routineDayId)
+                                }
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(16.dp),
+                                    .padding(horizontal = 16.dp, vertical = 13.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "SESIÓN EN CURSO",
-                                        color = PapuGreen,
+                                        text = "Sesión en curso",
+                                        color = PapuSageLight,
                                         style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.SemiBold
                                     )
-                                    Spacer(Modifier.height(2.dp))
                                     Text(
-                                        text = active.routineDayName ?: "Entrenamiento activo",
+                                        text = active.routineDayName ?: "Entrenamiento",
                                         color = PapuTextPrimary,
                                         style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
-                                Button(
-                                    onClick = {
-                                        onResumeActiveSession(active.localId, active.routineDayId)
-                                    },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = PapuGreen,
-                                        contentColor = Color.Black
-                                    ),
-                                    shape = RoundedCornerShape(14.dp)
+                                Surface(
+                                    color = PapuSage,
+                                    shape = RoundedCornerShape(10.dp)
                                 ) {
-                                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Continuar", fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Encabezado del plan activo (sin número de semana)
-                item {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = state.planName,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = PapuTextPrimary
-                    )
-                }
-
-                if (state.days.isEmpty()) {
-                    item {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = PapuCard),
-                            shape = RoundedCornerShape(18.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(20.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = if (state.wakeup.active) {
-                                        "Cargando tu rutina..."
-                                    } else {
-                                        "Aún no hay rutina sincronizada"
-                                    },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = PapuTextPrimary,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = if (state.wakeup.active) {
-                                        "En cuanto despierte el servidor se descargará El papu plan automáticamente."
-                                    } else {
-                                        "Verifica la URL y tu X-API-Key en el icono de engrane y toca Sincronizar."
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = PapuTextSecondary
-                                )
-                                if (!state.wakeup.active) {
-                                    Spacer(Modifier.height(14.dp))
-                                    Button(
-                                        onClick = { showServerDialog = true },
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = PapuGreen,
-                                            contentColor = Color.Black
-                                        )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("Configurar servidor", fontWeight = FontWeight.Bold)
+                                        Icon(
+                                            imageVector = Icons.Default.PlayArrow,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = "Continuar",
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
                                     }
                                 }
                             }
                         }
                     }
-                } else {
-                    items(state.days, key = { it.day.id }) { item ->
-                        RoutineDayCard(
-                            item = item,
-                            isActive = state.activeSession?.routineDayId == item.day.id,
-                            onClick = { onDayClick(item.day.id) }
+                }
+
+                // 4. Encabezado del plan + lista unificada de días estilo Alpha Progression
+                item {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = state.planName,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PapuTextPrimary
+                                )
+                                if (state.pendingSyncCount > 0) {
+                                    Spacer(Modifier.width(8.dp))
+                                    Surface(
+                                        color = PapuOchreDark,
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "${state.pendingSyncCount} pend.",
+                                            color = PapuOchre,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (state.isRefreshing) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier
+                                            .padding(end = 10.dp)
+                                            .size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = PapuSageLight
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { showServerDialog = true },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.MoreHoriz,
+                                        contentDescription = "Servidor",
+                                        tint = PapuTextSecondary
+                                    )
+                                }
+                            }
+                        }
+
+                        if (state.days.isEmpty()) {
+                            Surface(
+                                color = PapuCard,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(20.dp),
+                                    horizontalAlignment = Alignment.Start
+                                ) {
+                                    Text(
+                                        text = if (state.wakeup.active) {
+                                            "Descargando El papu plan..."
+                                        } else {
+                                            "Sin rutina local todavía"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = PapuTextPrimary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = if (state.wakeup.active) {
+                                            "En cuanto despierte el servidor se cargará automáticamente."
+                                        } else {
+                                            "Revisa la conexión del servidor o desliza hacia abajo para sincronizar."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = PapuTextSecondary
+                                    )
+                                }
+                            }
+                        } else {
+                            // Una sola superficie limpia con filas separadas por hairline dividers
+                            Surface(
+                                color = PapuCard,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    state.days.forEachIndexed { index, item ->
+                                        CompactRoutineDayRow(
+                                            orderNumber = index + 1,
+                                            item = item,
+                                            isActive = state.activeSession?.routineDayId == item.day.id,
+                                            onClick = { onDayClick(item.day.id) }
+                                        )
+                                        if (index < state.days.lastIndex) {
+                                            HorizontalDivider(
+                                                color = PapuDivider,
+                                                thickness = 0.7.dp,
+                                                modifier = Modifier.padding(start = 52.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 5. Enlaces utilitarios limpios abajo (como Alpha Progression)
+                item {
+                    Column(
+                        modifier = Modifier.padding(top = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Sincronizar ahora",
+                            color = PapuSageLight,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = !state.isRefreshing, onClick = onRefresh)
+                                .padding(vertical = 8.dp, horizontal = 2.dp)
+                        )
+                        Text(
+                            text = "Conexión al servidor",
+                            color = PapuSageLight,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { showServerDialog = true }
+                                .padding(vertical = 8.dp, horizontal = 2.dp)
                         )
                     }
                 }
@@ -345,26 +367,136 @@ fun HomeScreen(
 }
 
 @Composable
-private fun ServerWakeupCard(
+private fun MinimalWeeklyCalendar(cells: List<WeekDayCell>) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        cells.forEach { cell ->
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.width(42.dp)
+            ) {
+                Text(
+                    text = cell.shortLabel,
+                    fontSize = 12.sp,
+                    color = if (cell.isToday) PapuTextPrimary else PapuTextTertiary,
+                    fontWeight = if (cell.isToday) FontWeight.SemiBold else FontWeight.Normal
+                )
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(if (cell.isToday) PapuCardElevated else Color.Transparent)
+                ) {
+                    Text(
+                        text = cell.dayOfMonth.toString(),
+                        fontSize = 14.sp,
+                        fontWeight = if (cell.isToday) FontWeight.Bold else FontWeight.Medium,
+                        color = if (cell.isToday) PapuTextPrimary else PapuTextSecondary
+                    )
+                }
+                Spacer(Modifier.height(5.dp))
+                Box(
+                    modifier = Modifier
+                        .size(5.dp)
+                        .clip(CircleShape)
+                        .background(if (cell.trained) PapuSageLight else Color.Transparent)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactRoutineDayRow(
+    orderNumber: Int,
+    item: DayCardItem,
+    isActive: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(if (isActive) PapuSageMuted else PapuCardElevated)
+        ) {
+            Text(
+                text = orderNumber.toString(),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isActive) PapuSageLight else PapuTextSecondary
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.day.name,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = PapuTextPrimary
+            )
+            Text(
+                text = item.musclePreview,
+                fontSize = 12.sp,
+                color = PapuTextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        if (isActive) {
+            Surface(
+                color = PapuSageMuted,
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text(
+                    text = "En curso",
+                    color = PapuSageLight,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        } else {
+            Text(
+                text = "${item.exerciseCount} ej.",
+                fontSize = 13.sp,
+                color = PapuTextTertiary,
+                fontWeight = FontWeight.Medium
+            )
+        }
+    }
+}
+
+@Composable
+private fun ServerWakeupStrip(
     wakeup: ServerWakeupState,
     isRefreshing: Boolean,
     onRetry: () -> Unit
 ) {
-    val elapsedProgress = if (wakeup.totalSeconds > 0) {
+    val progress = if (wakeup.totalSeconds > 0) {
         1f - (wakeup.remainingSeconds.toFloat() / wakeup.totalSeconds.toFloat())
     } else 1f
 
-    val accent = if (wakeup.readyToRetry) PapuGreen else PapuBlue
-    val borderColor = accent.copy(alpha = 0.55f)
-
-    Card(
-        colors = CardDefaults.cardColors(containerColor = PapuCardElevated),
-        shape = RoundedCornerShape(18.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, borderColor, RoundedCornerShape(18.dp))
+    Surface(
+        color = PapuCardElevated,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -377,53 +509,50 @@ private fun ServerWakeupCard(
                     Icon(
                         imageVector = Icons.Default.CloudSync,
                         contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(24.dp)
+                        tint = PapuSageLight,
+                        modifier = Modifier.size(20.dp)
                     )
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text(
                             text = if (wakeup.readyToRetry) {
-                                "El servidor ya debería estar listo"
+                                "Servidor listo para reintentar"
                             } else {
-                                "Despertando servidor..."
+                                "Despertando servidor en la nube..."
                             },
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
                             color = PapuTextPrimary
                         )
                         Text(
                             text = if (wakeup.readyToRetry) {
-                                "Toca Reintentar para sincronizar ahora."
+                                "Toca Reintentar para sincronizar"
                             } else {
-                                "Render arrancando tras reposo · auto-reintento activo"
+                                "Arranque tras reposo · reintento automático"
                             },
-                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 12.sp,
                             color = PapuTextSecondary
                         )
                     }
                 }
-                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = formatCountdown(wakeup.remainingSeconds),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = accent
+                    text = WorkoutMath.formatTimer(wakeup.remainingSeconds),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = PapuSageLight
                 )
             }
-
             Spacer(Modifier.height(10.dp))
             LinearProgressIndicator(
-                progress = { elapsedProgress.coerceIn(0f, 1f) },
-                color = accent,
+                progress = { progress.coerceIn(0f, 1f) },
+                color = PapuSage,
                 trackColor = PapuCard,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp)
+                    .height(4.dp)
                     .clip(RoundedCornerShape(4.dp))
             )
-
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
@@ -433,155 +562,22 @@ private fun ServerWakeupCard(
                         onClick = onRetry,
                         enabled = !isRefreshing,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = PapuGreen,
-                            contentColor = Color.Black
+                            containerColor = PapuSage,
+                            contentColor = Color.White
                         ),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Reintentar ahora", fontWeight = FontWeight.Bold)
+                        Text("Reintentar", fontWeight = FontWeight.SemiBold)
                     }
                 } else {
-                    OutlinedButton(
-                        onClick = onRetry,
-                        enabled = !isRefreshing,
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Reintentar ahora", color = PapuTextPrimary, fontWeight = FontWeight.SemiBold)
+                    TextButton(onClick = onRetry, enabled = !isRefreshing) {
+                        Text("Reintentar ahora", color = PapuSageLight, fontWeight = FontWeight.Medium)
                     }
                 }
             }
-        }
-    }
-}
-
-private fun formatCountdown(seconds: Int): String {
-    val safe = seconds.coerceAtLeast(0)
-    val min = safe / 60
-    val sec = safe % 60
-    return String.format(Locale.US, "%02d:%02d", min, sec)
-}
-
-@Composable
-private fun WeeklyCalendarStrip(cells: List<WeekDayCell>) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = PapuCard),
-        shape = RoundedCornerShape(18.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            cells.forEach { cell ->
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(42.dp)
-                ) {
-                    Text(
-                        text = cell.shortLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (cell.isToday) PapuGreen else PapuTextSecondary,
-                        fontWeight = if (cell.isToday) FontWeight.Bold else FontWeight.Normal
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(if (cell.isToday) PapuGreen else Color.Transparent)
-                            .border(
-                                width = if (cell.trained && !cell.isToday) 1.5.dp else 0.dp,
-                                color = if (cell.trained && !cell.isToday) PapuGreen else Color.Transparent,
-                                shape = CircleShape
-                            )
-                    ) {
-                        Text(
-                            text = cell.dayOfMonth.toString(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (cell.isToday || cell.trained) FontWeight.Bold else FontWeight.Medium,
-                            color = if (cell.isToday) Color.Black else PapuTextPrimary
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(if (cell.trained) PapuGreen else Color.Transparent)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RoutineDayCard(
-    item: DayCardItem,
-    isActive: Boolean,
-    onClick: () -> Unit
-) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = PapuCard),
-        shape = RoundedCornerShape(18.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(
-                width = if (isActive) 1.dp else 0.5.dp,
-                color = if (isActive) PapuGreen else PapuOutline,
-                shape = RoundedCornerShape(18.dp)
-            )
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = item.day.name,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = PapuTextPrimary
-                    )
-                    if (isActive) {
-                        Spacer(Modifier.width(8.dp))
-                        Surface(
-                            color = PapuGreenDark,
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = "EN CURSO",
-                                color = PapuGreen,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "${item.exerciseCount} ejercicios · ${item.musclePreview}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = PapuTextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = PapuTextSecondary
-            )
         }
     }
 }
@@ -599,11 +595,11 @@ private fun ServerConfigDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = PapuCardElevated,
-        title = { Text("Conexión al backend", color = PapuTextPrimary, fontWeight = FontWeight.Bold) },
+        title = { Text("Conexión al servidor", color = PapuTextPrimary, fontWeight = FontWeight.SemiBold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "URL HTTPS de tu API en Render y tu X-API-Key.",
+                    text = "URL HTTPS de tu API y tu clave X-API-Key.",
                     style = MaterialTheme.typography.bodySmall,
                     color = PapuTextSecondary
                 )
@@ -627,9 +623,9 @@ private fun ServerConfigDialog(
             Button(
                 onClick = { onSave(url, apiKey) },
                 enabled = url.isNotBlank() && apiKey.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = PapuGreen, contentColor = Color.Black)
+                colors = ButtonDefaults.buttonColors(containerColor = PapuSage, contentColor = Color.White)
             ) {
-                Text("Guardar y sincronizar", fontWeight = FontWeight.Bold)
+                Text("Guardar", fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {

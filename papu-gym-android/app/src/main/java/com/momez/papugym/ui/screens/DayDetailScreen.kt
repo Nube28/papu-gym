@@ -1,6 +1,7 @@
 package com.momez.papugym.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,217 +11,207 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.momez.papugym.data.local.ExerciseHistoryCacheEntity
+import androidx.compose.ui.unit.sp
 import com.momez.papugym.data.local.RoutineDayExerciseEntity
-import com.momez.papugym.ui.theme.PapuAmber
-import com.momez.papugym.ui.theme.PapuAmberDark
 import com.momez.papugym.ui.theme.PapuBg
 import com.momez.papugym.ui.theme.PapuCard
-import com.momez.papugym.ui.theme.PapuCardElevated
-import com.momez.papugym.ui.theme.PapuGreen
+import com.momez.papugym.ui.theme.PapuDivider
+import com.momez.papugym.ui.theme.PapuOchre
+import com.momez.papugym.ui.theme.PapuOchreDark
+import com.momez.papugym.ui.theme.PapuSage
+import com.momez.papugym.ui.theme.PapuSageLight
+import com.momez.papugym.ui.theme.PapuSageMuted
 import com.momez.papugym.ui.theme.PapuTextPrimary
 import com.momez.papugym.ui.theme.PapuTextSecondary
+import com.momez.papugym.ui.theme.PapuTextTertiary
 import com.momez.papugym.ui.viewmodel.DayDetailUiState
-import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DayDetailScreen(
     state: DayDetailUiState,
     onBack: () -> Unit,
-    onStartWorkout: () -> Unit
+    onStartWorkout: () -> Unit,
+    onExerciseHistoryClick: (Long) -> Unit
 ) {
     val totalSets = state.exercises.sumOf { it.targetSets }
     val isResuming = state.activeSessionForThisDay != null
 
     Scaffold(
-        containerColor = PapuBg,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = state.dayName,
-                            fontWeight = FontWeight.Bold,
-                            color = PapuTextPrimary
-                        )
-                        Text(
-                            text = "${state.exercises.size} ejercicios · $totalSets series",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = PapuTextSecondary
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Volver",
-                            tint = PapuTextPrimary
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = PapuBg)
-            )
-        },
-        bottomBar = {
-            Surface(
-                color = PapuBg,
-                shadowElevation = 8.dp
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                ) {
-                    Button(
-                        onClick = onStartWorkout,
-                        enabled = !state.isStarting && state.exercises.isNotEmpty(),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = PapuGreen,
-                            contentColor = Color.Black
-                        ),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                    ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = if (isResuming) "Continuar sesión" else "Start",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-        }
+        containerColor = PapuBg
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(innerPadding)
+                .statusBarsPadding(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
         ) {
-            items(state.exercises, key = { it.id }) { ex ->
-                DayExercisePreviewCard(
-                    exercise = ex,
-                    history = state.historyByExerciseId[ex.exerciseId]
+            // Barra superior limpia estilo Alpha Progression ("Cerrar" a la derecha)
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Text(
+                        text = "Cerrar",
+                        color = PapuSageLight,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onBack)
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            // Título del día + subtítulo + botón pill Start arriba
+            item {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = state.dayName,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = PapuTextPrimary
                 )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "El papu plan  ·  ${state.exercises.size} ejercicios  ·  $totalSets series",
+                    fontSize = 13.sp,
+                    color = PapuTextSecondary
+                )
+                Spacer(Modifier.height(18.dp))
+                Button(
+                    onClick = onStartWorkout,
+                    enabled = !state.isStarting && state.exercises.isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PapuSage,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 11.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Timer,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (isResuming) "Continuar" else "Start",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Spacer(Modifier.height(22.dp))
+            }
+
+            // Lista plana y limpia de ejercicios (sin tarjetas infladas)
+            itemsIndexed(state.exercises, key = { _, ex -> ex.id }) { index, ex ->
+                FlatDayExerciseRow(
+                    exercise = ex,
+                    onClick = { onExerciseHistoryClick(ex.exerciseId) }
+                )
+                if (index < state.exercises.lastIndex) {
+                    HorizontalDivider(
+                        color = PapuDivider,
+                        thickness = 0.6.dp,
+                        modifier = Modifier.padding(start = 58.dp)
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun DayExercisePreviewCard(
+private fun FlatDayExerciseRow(
     exercise: RoutineDayExerciseEntity,
-    history: ExerciseHistoryCacheEntity?
+    onClick: () -> Unit
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = PapuCard),
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        // Cuadrito compacto de grupo muscular (en lugar de fotos pesadas)
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.Top
+                .size(44.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (exercise.isAssisted) PapuOchreDark else PapuCard)
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(PapuCardElevated)
-            ) {
-                Text(
-                    text = exercise.displayOrder.toString(),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = PapuGreen
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = exercise.exerciseName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = PapuTextPrimary
-                )
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "${exercise.targetSets} × ${exercise.targetReps}  ·  ${exercise.defaultRestSeconds}s",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = PapuTextSecondary
-                    )
-                    if (exercise.isAssisted) {
-                        Surface(
-                            color = PapuAmberDark,
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Text(
-                                text = "ASISTIDO",
-                                color = PapuAmber,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-                if (history != null && history.summaryLine != "Sin historial previo") {
-                    Spacer(Modifier.height(8.dp))
-                    val rmSuffix = history.estimated10RmKg?.let {
-                        "  ·  10RM ${String.format(Locale.US, "%.1f", it)} kg"
-                    }.orEmpty()
-                    Text(
-                        text = "Última: ${history.summaryLine}$rmSuffix",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = PapuGreen
-                    )
-                }
-            }
+            Text(
+                text = muscleTag(exercise.muscleGroup),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (exercise.isAssisted) PapuOchre else PapuSageLight
+            )
         }
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = exercise.exerciseName,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = PapuTextPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(2.dp))
+            val assistedSuffix = if (exercise.isAssisted) " · Asistido" else ""
+            Text(
+                text = "${exercise.muscleGroup} · ${exercise.targetSets}×${exercise.targetReps} reps$assistedSuffix",
+                fontSize = 13.sp,
+                color = PapuTextSecondary
+            )
+        }
+        Text(
+            text = "${exercise.defaultRestSeconds}s",
+            fontSize = 12.sp,
+            color = PapuTextTertiary
+        )
+    }
+}
+
+private fun muscleTag(muscleGroup: String): String {
+    return when (muscleGroup.lowercase()) {
+        "back" -> "ESP"
+        "chest" -> "PEC"
+        "quads" -> "CUA"
+        "hamstrings" -> "ISQ"
+        "glutes" -> "GLU"
+        "shoulders", "rear delts" -> "HOM"
+        "biceps" -> "BIC"
+        "triceps" -> "TRI"
+        "calves" -> "PAN"
+        "abs" -> "ABS"
+        else -> muscleGroup.take(3).uppercase()
     }
 }

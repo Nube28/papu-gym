@@ -1,7 +1,7 @@
 .root {
   width: 466px;
   height: 466px;
-  background-color: #000000;
+  background-color: #0E1012;
   flex-direction: column;
   justify-content: center;
   align-items: center;
@@ -11,7 +11,7 @@
 .exercise-list {
   width: 466px;
   height: 466px;
-  background-color: #000000;
+  background-color: #0E1012;
 }
 
 .header-item {
@@ -32,7 +32,7 @@
 .header-title {
   width: 340px;
   height: 40px;
-  color: #FFFFFF;
+  color: #ECEFF1;
   font-size: 30px;
   text-align: center;
   text-overflow: ellipsis;
@@ -41,7 +41,7 @@
 .header-sub {
   width: 340px;
   height: 30px;
-  color: #8E8E93;
+  color: #8A939E;
   font-size: 20px;
   text-align: center;
   text-overflow: ellipsis;
@@ -58,7 +58,7 @@
   width: 360px;
   height: 74px;
   border-radius: 20px;
-  background-color: #3A1515;
+  background-color: #2E1F20;
   justify-content: center;
   align-items: center;
   padding-left: 16px;
@@ -68,7 +68,7 @@
 .error-text {
   width: 328px;
   height: 60px;
-  color: #FF6961;
+  color: #D98582;
   font-size: 19px;
   text-align: center;
 }
@@ -83,8 +83,8 @@
 .card {
   width: 368px;
   height: 98px;
-  border-radius: 24px;
-  background-color: #1C1C1E;
+  border-radius: 22px;
+  background-color: #191D22;
   flex-direction: column;
   justify-content: center;
   align-items: center;
@@ -103,7 +103,7 @@
 .card-name {
   width: 230px;
   height: 36px;
-  color: #FFFFFF;
+  color: #ECEFF1;
   font-size: 24px;
   text-align: left;
   text-overflow: ellipsis;
@@ -112,7 +112,7 @@
 .card-badge {
   width: 90px;
   height: 34px;
-  color: #30D158;
+  color: #5FB086;
   font-size: 22px;
   text-align: right;
 }
@@ -121,7 +121,7 @@
   width: 328px;
   height: 30px;
   margin-top: 4px;
-  color: #98989D;
+  color: #8A939E;
   font-size: 20px;
   text-align: left;
   text-overflow: ellipsis;
@@ -145,8 +145,8 @@
   width: 240px;
   height: 58px;
   border-radius: 29px;
-  background-color: #FF453A;
-  color: #FFFFFF;
+  background-color: #B34D4A;
+  color: #ECEFF1;
   font-size: 24px;
 }
 
@@ -178,8 +178,8 @@
   width: 148px;
   height: 56px;
   border-radius: 28px;
-  background-color: #2C2C2E;
-  color: #FFFFFF;
+  background-color: #23282F;
+  color: #ECEFF1;
   font-size: 22px;
 }
 
@@ -187,8 +187,8 @@
   width: 220px;
   height: 58px;
   border-radius: 29px;
-  background-color: #2C2C2E;
-  color: #FFFFFF;
+  background-color: #23282F;
+  color: #ECEFF1;
   font-size: 24px;
 }
 
@@ -196,7 +196,7 @@
 .panel {
   width: 466px;
   height: 466px;
-  background-color: #000000;
+  background-color: #0E1012;
   flex-direction: column;
   justify-content: center;
   align-items: center;
@@ -214,15 +214,15 @@
   width: 118px;
   height: 44px;
   border-radius: 22px;
-  background-color: #2C2C2E;
-  color: #E5E5EA;
+  background-color: #23282F;
+  color: #ECEFF1;
   font-size: 20px;
 }
 
 .set-counter {
   width: 140px;
   height: 36px;
-  color: #0A84FF;
+  color: #5FB086;
   font-size: 22px;
   text-align: right;
 }
@@ -231,7 +231,7 @@
   width: 340px;
   height: 38px;
   margin-top: 6px;
-  color: #FFFFFF;
+  color: #ECEFF1;
   font-size: 26px;
   text-align: center;
   text-overflow: ellipsis;
@@ -240,7 +240,7 @@
 .assisted-tag {
   width: 300px;
   height: 24px;
-  color: #FF9F0A;
+  color: #C4934A;
   font-size: 16px;
   text-align: center;
 }
@@ -258,15 +258,15 @@
   width: 78px;
   height: 64px;
   border-radius: 32px;
-  background-color: #2C2C2E;
-  color: #FFFFFF;
+  background-color: #23282F;
+  color: #ECEFF1;
   font-size: 36px;
 }
 
 .step-value {
   width: 204px;
   height: 44px;
-  color: #FFFFFF;
+  color: #ECEFF1;
   font-size: 30px;
   text-align: center;
 }
@@ -275,7 +275,7 @@
   width: 330px;
   height: 28px;
   margin-top: 6px;
-  color: #FF6961;
+  color: #D98582;
   font-size: 18px;
   text-align: center;
   text-overflow: ellipsis;
@@ -286,8 +286,8 @@
   height: 64px;
   margin-top: 6px;
   border-radius: 32px;
-  background-color: #30D158;
-  color: #000000;
+  background-color: #3D8B64;
+  color: #F4F7F5;
   font-size: 26px;
 }
 
@@ -295,7 +295,7 @@
 .timer-label {
   width: 260px;
   height: 32px;
-  color: #8E8E93;
+  color: #8A939E;
   font-size: 22px;
   text-align: center;
 }
@@ -304,7 +304,7 @@
   width: 340px;
   height: 36px;
   margin-top: 4px;
-  color: #E5E5EA;
+  color: #ECEFF1;
   font-size: 24px;
   text-align: center;
   text-overflow: ellipsis;
@@ -314,7 +314,7 @@
   width: 340px;
   height: 98px;
   margin-top: 10px;
-  color: #30D158;
+  color: #5FB086;
   font-size: 72px;
   text-align: center;
 }
@@ -332,8 +332,8 @@
   width: 142px;
   height: 58px;
   border-radius: 29px;
-  background-color: #2C2C2E;
-  color: #FFFFFF;
+  background-color: #23282F;
+  color: #ECEFF1;
   font-size: 24px;
 }
 
@@ -342,8 +342,8 @@
   height: 64px;
   margin-top: 18px;
   border-radius: 32px;
-  background-color: #0A84FF;
-  color: #FFFFFF;
+  background-color: #3D8B64;
+  color: #F4F7F5;
   font-size: 26px;
 }
 
@@ -351,7 +351,7 @@
 .confirm-title {
   width: 340px;
   height: 44px;
-  color: #FFFFFF;
+  color: #ECEFF1;
   font-size: 30px;
   text-align: center;
 }
@@ -360,7 +360,7 @@
   width: 340px;
   height: 34px;
   margin-top: 8px;
-  color: #8E8E93;
+  color: #8A939E;
   font-size: 22px;
   text-align: center;
   text-overflow: ellipsis;
@@ -371,8 +371,8 @@
   height: 64px;
   margin-top: 14px;
   border-radius: 32px;
-  background-color: #FF453A;
-  color: #FFFFFF;
+  background-color: #B34D4A;
+  color: #ECEFF1;
   font-size: 26px;
 }
 
@@ -381,7 +381,7 @@
   height: 58px;
   margin-top: 16px;
   border-radius: 29px;
-  background-color: #2C2C2E;
-  color: #FFFFFF;
+  background-color: #23282F;
+  color: #ECEFF1;
   font-size: 24px;
 }

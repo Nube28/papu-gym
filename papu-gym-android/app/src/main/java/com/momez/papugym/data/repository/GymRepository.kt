@@ -1,5 +1,7 @@
 package com.momez.papugym.data.repository
 
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import com.momez.papugym.data.local.ExerciseHistoryCacheEntity
 import com.momez.papugym.data.local.GymDao
 import com.momez.papugym.data.local.RoutineDayEntity
@@ -10,6 +12,7 @@ import com.momez.papugym.data.local.SyncStatus
 import com.momez.papugym.data.local.WorkoutSetEntity
 import com.momez.papugym.data.remote.CreateSessionRequestDto
 import com.momez.papugym.data.remote.CreateWorkoutSetRequestDto
+import com.momez.papugym.data.remote.ExerciseHistoryDto
 import com.momez.papugym.data.remote.FinishSessionRequestDto
 import com.momez.papugym.data.remote.PapuGymApi
 import com.momez.papugym.data.remote.WorkoutSetDto
@@ -49,6 +52,7 @@ class GymRepository(
     private val dao: GymDao,
     private val api: PapuGymApi
 ) {
+    private val gson = Gson()
 
     fun observeActivePlan(): Flow<RoutinePlanEntity?> = dao.observeActivePlan()
     fun observeDays(): Flow<List<RoutineDayEntity>> = dao.observeDays()
@@ -245,7 +249,8 @@ class GymRepository(
                         isAssisted = dto.isAssisted,
                         lastSessionDateIso = dto.lastSessionDate,
                         estimated10RmKg = dto.estimated10RmKg,
-                        summaryLine = summary
+                        summaryLine = summary,
+                        setsJson = gson.toJson(dto.sets)
                     )
                 )
             } catch (_: Exception) {
@@ -439,6 +444,24 @@ class GymRepository(
             if (addedAny) ActiveSessionSyncStatus.UPDATED else ActiveSessionSyncStatus.NO_CHANGE
         } catch (_: Exception) {
             ActiveSessionSyncStatus.OFFLINE
+        }
+    }
+
+    suspend fun getExerciseHistory(exerciseId: Long, limit: Int = 15): Result<ExerciseHistoryDto> =
+        withContext(Dispatchers.IO) {
+            try {
+                Result.success(api.getExerciseHistory(exerciseId, limit))
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
+    fun parseCachedSets(setsJson: String): List<WorkoutSetDto> {
+        return try {
+            val type = object : TypeToken<List<WorkoutSetDto>>() {}.type
+            gson.fromJson(setsJson, type) ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 

@@ -6,22 +6,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 private val PapuDarkColorScheme = darkColorScheme(
-    primary = PapuGreen,
-    onPrimary = Color.Black,
-    primaryContainer = PapuGreenDark,
-    onPrimaryContainer = PapuGreen,
-    secondary = PapuBlue,
+    primary = PapuSage,
+    onPrimary = Color(0xFFF4F7F5),
+    primaryContainer = PapuSageMuted,
+    onPrimaryContainer = PapuSageLight,
+    secondary = PapuSlateBlue,
     onSecondary = Color.White,
-    tertiary = PapuAmber,
-    onTertiary = Color.Black,
+    tertiary = PapuOchre,
+    onTertiary = Color(0xFF14110B),
     background = PapuBg,
     onBackground = PapuTextPrimary,
     surface = PapuSurface,
     onSurface = PapuTextPrimary,
     surfaceVariant = PapuCard,
     onSurfaceVariant = PapuTextSecondary,
-    outline = PapuOutline,
-    error = PapuRed,
+    outline = PapuDivider,
+    error = PapuCoral,
     onError = Color.White
 )
 

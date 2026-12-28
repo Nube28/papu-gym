@@ -86,3 +86,22 @@ data class ExerciseLastSetsDto(
     val estimated10RmKg: Double?,
     val sets: List<WorkoutSetDto> = emptyList()
 )
+
+data class ExerciseSessionHistoryDto(
+    val sessionId: Long,
+    val routineDayName: String?,
+    val sessionDate: String?,
+    val estimated10RmKg: Double?,
+    val sets: List<WorkoutSetDto> = emptyList()
+)
+
+data class ExerciseHistoryDto(
+    val exerciseId: Long,
+    val exerciseName: String,
+    val equipment: String?,
+    val isAssisted: Boolean,
+    val totalWorkouts: Int,
+    val latestWeightKg: Double?,
+    val best10RmKg: Double?,
+    val sessions: List<ExerciseSessionHistoryDto> = emptyList()
+)

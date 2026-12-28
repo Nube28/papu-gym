@@ -5,10 +5,13 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.momez.papugym.data.local.ExerciseHistoryCacheEntity
 import com.momez.papugym.data.local.RoutineDayExerciseEntity
+import com.momez.papugym.data.local.SyncStatus
 import com.momez.papugym.data.local.WorkoutSetEntity
+import com.momez.papugym.data.remote.WorkoutSetDto
 import com.momez.papugym.data.repository.ActiveSessionSyncStatus
 import com.momez.papugym.data.repository.GymRepository
 import com.momez.papugym.util.RestTimerNotifier
+import com.momez.papugym.util.WorkoutMath
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,13 +21,17 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.Locale
-import kotlin.math.roundToInt
 
-data class SetDraft(
-    val weightText: String,
-    val repsText: String,
-    val isWarmup: Boolean = false
+data class PlannedSetRow(
+    val rowKey: String,
+    val label: String,
+    val isWarmup: Boolean,
+    val weightKg: Double,
+    val reps: Int,
+    val estimated10RmKg: Double?,
+    val completed: Boolean,
+    val synced: Boolean,
+    val isActiveRow: Boolean
 )
 
 data class RestTimerState(
@@ -39,15 +46,20 @@ data class ActiveWorkoutUiState(
     val dayId: Long,
     val dayName: String = "Sesión",
     val exercises: List<RoutineDayExerciseEntity> = emptyList(),
-    val setsByExerciseId: Map<Long, List<WorkoutSetEntity>> = emptyMap(),
-    val historyByExerciseId: Map<Long, ExerciseHistoryCacheEntity> = emptyMap(),
-    val drafts: Map<Long, SetDraft> = emptyMap(),
+    val selectedExerciseIndex: Int = 0,
+    val rowsForSelected: List<PlannedSetRow> = emptyList(),
+    val doneWorkingByExerciseId: Map<Long, Int> = emptyMap(),
+    val previousDateForSelected: String? = null,
+    val previousSetsForSelected: List<WorkoutSetDto> = emptyList(),
     val pendingSyncCount: Int = 0,
     val restTimer: RestTimerState = RestTimerState(),
     val feedbackMessage: String? = null,
     val isFinishing: Boolean = false,
     val closedRemotely: Boolean = false
-)
+) {
+    val selectedExercise: RoutineDayExerciseEntity?
+        get() = exercises.getOrNull(selectedExerciseIndex)
+}
 
 class ActiveWorkoutViewModel(
     private val sessionLocalId: String,
@@ -57,7 +69,10 @@ class ActiveWorkoutViewModel(
 ) : ViewModel() {
 
     private val dayName = MutableStateFlow("Sesión")
-    private val drafts = MutableStateFlow<Map<Long, SetDraft>>(emptyMap())
+    private val selectedIndex = MutableStateFlow(0)
+    private val rowOverrides = MutableStateFlow<Map<String, Pair<Double, Int>>>(emptyMap())
+    private val extraWorkingRowsByExercise = MutableStateFlow<Map<Long, Int>>(emptyMap())
+    private val pendingWarmupsByExercise = MutableStateFlow<Map<Long, Int>>(emptyMap())
     private val restTimer = MutableStateFlow(RestTimerState())
     private val feedbackMessage = MutableStateFlow<String?>(null)
     private val isFinishing = MutableStateFlow(false)
@@ -66,7 +81,7 @@ class ActiveWorkoutViewModel(
     private var timerJob: Job? = null
     private var foregroundSyncJob: Job? = null
 
-    private val dataFlow = combine(
+    private val dbFlow = combine(
         dayName,
         repository.observeExercisesForDay(dayId),
         repository.observeSetsForSession(sessionLocalId),
@@ -76,39 +91,65 @@ class ActiveWorkoutViewModel(
         WorkoutDbSnapshot(name, exercises, sets, historyList, pending)
     }
 
-    private val uiFlagsFlow = combine(
+    private val editFlow = combine(
+        selectedIndex,
+        rowOverrides,
+        extraWorkingRowsByExercise,
+        pendingWarmupsByExercise
+    ) { idx, overrides, extraWorking, pendingWarmups ->
+        EditSnapshot(idx, overrides, extraWorking, pendingWarmups)
+    }
+
+    private val flagsFlow = combine(
+        restTimer,
         feedbackMessage,
         isFinishing,
         closedRemotely
-    ) { feedback, finishing, closed ->
-        UiFlags(feedback, finishing, closed)
+    ) { timer, feedback, finishing, closed ->
+        FlagsSnapshot(timer, feedback, finishing, closed)
     }
 
     val uiState: StateFlow<ActiveWorkoutUiState> = combine(
-        dataFlow,
-        drafts,
-        restTimer,
-        uiFlagsFlow
-    ) { snap, currentDrafts, timer, flags ->
-        val setsMap = snap.sets.groupBy { it.exerciseId }
-        val historyMap = snap.historyList.associateBy { it.exerciseId }
+        dbFlow,
+        editFlow,
+        flagsFlow
+    ) { db, edit, flags ->
+        val safeIdx = if (db.exercises.isEmpty()) 0 else edit.selectedIndex.coerceIn(0, db.exercises.lastIndex)
+        val setsByExercise = db.sets.groupBy { it.exerciseId }
+        val historyByExercise = db.historyList.associateBy { it.exerciseId }
+        val doneWorkingMap = db.exercises.associate { ex ->
+            ex.exerciseId to setsByExercise[ex.exerciseId].orEmpty().count { !it.isWarmup }
+        }
 
-        val resolvedDrafts = snap.exercises.associate { ex ->
-            val existing = currentDrafts[ex.exerciseId]
-            val draft = existing ?: defaultDraftFor(ex, setsMap[ex.exerciseId].orEmpty())
-            ex.exerciseId to draft
+        val currentExercise = db.exercises.getOrNull(safeIdx)
+        val cachedHistory = currentExercise?.let { historyByExercise[it.exerciseId] }
+        val previousSets = cachedHistory?.let { repository.parseCachedSets(it.setsJson) }.orEmpty()
+
+        val rows = if (currentExercise != null) {
+            buildRowsForExercise(
+                exercise = currentExercise,
+                loggedSets = setsByExercise[currentExercise.exerciseId].orEmpty(),
+                previousSets = previousSets,
+                overrides = edit.overrides,
+                extraWorkingRows = edit.extraWorking[currentExercise.exerciseId] ?: 0,
+                pendingWarmups = edit.pendingWarmups[currentExercise.exerciseId] ?: 0
+            )
+        } else {
+            emptyList()
         }
 
         ActiveWorkoutUiState(
             sessionLocalId = sessionLocalId,
             dayId = dayId,
-            dayName = snap.dayName,
-            exercises = snap.exercises,
-            setsByExerciseId = setsMap,
-            historyByExerciseId = historyMap,
-            drafts = resolvedDrafts,
-            pendingSyncCount = snap.pending,
-            restTimer = timer,
+            dayName = db.dayName,
+            exercises = db.exercises,
+            selectedExerciseIndex = safeIdx,
+            rowsForSelected = rows,
+            doneWorkingByExerciseId = doneWorkingMap,
+            previousDateForSelected = cachedHistory?.lastSessionDateIso,
+            previousSetsForSelected = previousSets,
+            pendingSyncCount = db.pending,
+            restTimer = flags.timer,
             feedbackMessage = flags.feedback,
             isFinishing = flags.finishing,
             closedRemotely = flags.closed
@@ -130,76 +171,63 @@ class ActiveWorkoutViewModel(
         }
     }
 
-    fun updateWeightText(exerciseId: Long, text: String) {
-        val cleaned = text.filter { it.isDigit() || it == '.' || it == '-' }
-        updateDraft(exerciseId) { it.copy(weightText = cleaned) }
+    fun selectExercise(index: Int) {
+        selectedIndex.value = index
+        feedbackMessage.value = null
     }
 
-    fun adjustWeight(exercise: RoutineDayExerciseEntity, delta: Double) {
-        updateDraft(exercise.exerciseId) { draft ->
-            val current = draft.weightText.toDoubleOrNull() ?: if (exercise.isAssisted) -20.0 else 20.0
-            var next = ((current + delta) * 10.0).roundToInt() / 10.0
-            if (!exercise.isAssisted && next < 0.0) {
-                next = 0.0
-            }
-            next = next.coerceIn(-999.9, 999.9)
-            draft.copy(weightText = formatWeightInput(next))
+    fun updateRowWeight(row: PlannedSetRow, newWeight: Double) {
+        rowOverrides.update { current ->
+            val prev = current[row.rowKey]
+            val reps = prev?.second ?: row.reps
+            current + (row.rowKey to (newWeight to reps))
         }
     }
 
-    fun toggleWeightSign(exercise: RoutineDayExerciseEntity) {
-        if (!exercise.isAssisted) return
-        updateDraft(exercise.exerciseId) { draft ->
-            val current = draft.weightText.toDoubleOrNull() ?: 20.0
-            val flipped = if (current == 0.0) -20.0 else -current
-            draft.copy(weightText = formatWeightInput(flipped))
+    fun updateRowReps(row: PlannedSetRow, newReps: Int) {
+        rowOverrides.update { current ->
+            val prev = current[row.rowKey]
+            val weight = prev?.first ?: row.weightKg
+            current + (row.rowKey to (weight to newReps.coerceAtLeast(1)))
         }
     }
 
-    fun updateRepsText(exerciseId: Long, text: String) {
-        val cleaned = text.filter { it.isDigit() }.take(3)
-        updateDraft(exerciseId) { it.copy(repsText = cleaned) }
-    }
-
-    fun adjustReps(exerciseId: Long, delta: Int) {
-        updateDraft(exerciseId) { draft ->
-            val current = draft.repsText.toIntOrNull() ?: 10
-            val next = (current + delta).coerceIn(1, 200)
-            draft.copy(repsText = next.toString())
+    fun addWarmupRow() {
+        val exId = uiState.value.selectedExercise?.exerciseId ?: return
+        pendingWarmupsByExercise.update { map ->
+            map + (exId to ((map[exId] ?: 0) + 1))
         }
     }
 
-    fun toggleWarmup(exerciseId: Long) {
-        updateDraft(exerciseId) { it.copy(isWarmup = !it.isWarmup) }
+    fun addExtraWorkingRow() {
+        val exId = uiState.value.selectedExercise?.exerciseId ?: return
+        extraWorkingRowsByExercise.update { map ->
+            map + (exId to ((map[exId] ?: 0) + 1))
+        }
     }
 
-    fun logSet(exercise: RoutineDayExerciseEntity) {
-        val draft = uiState.value.drafts[exercise.exerciseId] ?: return
-        val weight = draft.weightText.toDoubleOrNull()
-        val reps = draft.repsText.toIntOrNull()
-
-        if (weight == null) {
-            feedbackMessage.value = "Ingresa un peso válido en kg"
-            return
-        }
-        if (reps == null || reps < 1) {
-            feedbackMessage.value = "Ingresa repeticiones válidas (>= 1)"
-            return
-        }
+    fun completeRow(row: PlannedSetRow) {
+        val exercise = uiState.value.selectedExercise ?: return
+        if (row.completed) return
 
         viewModelScope.launch {
             val result = repository.recordSet(
                 sessionLocalId = sessionLocalId,
                 exerciseId = exercise.exerciseId,
                 isAssisted = exercise.isAssisted,
-                weightKg = weight,
-                reps = reps,
-                isWarmup = draft.isWarmup
+                weightKg = row.weightKg,
+                reps = row.reps,
+                isWarmup = row.isWarmup
             )
             result.onSuccess {
                 feedbackMessage.value = null
-                updateDraft(exercise.exerciseId) { it.copy(isWarmup = false) }
-                if (!draft.isWarmup && exercise.defaultRestSeconds > 0) {
+                if (row.isWarmup) {
+                    pendingWarmupsByExercise.update { map ->
+                        val rem = ((map[exercise.exerciseId] ?: 1) - 1).coerceAtLeast(0)
+                        map + (exercise.exerciseId to rem)
+                    }
+                }
+                if (!row.isWarmup && exercise.defaultRestSeconds > 0) {
                     startRestTimer(exercise.exerciseName, exercise.defaultRestSeconds)
                 }
             }.onFailure { err ->
@@ -231,6 +259,11 @@ class ActiveWorkoutViewModel(
                 }
             }
         }
+    }
+
+    fun startManualRestForSelected() {
+        val ex = uiState.value.selectedExercise ?: return
+        startRestTimer(ex.exerciseName, ex.defaultRestSeconds.coerceAtLeast(60))
     }
 
     fun adjustRestTimer(deltaSeconds: Int) {
@@ -286,41 +319,111 @@ class ActiveWorkoutViewModel(
         }
     }
 
-    fun clearFeedback() {
-        feedbackMessage.value = null
-    }
-
-    private fun updateDraft(exerciseId: Long, transform: (SetDraft) -> SetDraft) {
-        val currentMap = uiState.value.drafts
-        val base = currentMap[exerciseId] ?: SetDraft("20", "10", false)
-        drafts.update { it + (exerciseId to transform(base)) }
-    }
-
-    private fun defaultDraftFor(
+    private fun buildRowsForExercise(
         exercise: RoutineDayExerciseEntity,
-        loggedSets: List<WorkoutSetEntity>
-    ): SetDraft {
-        val last = loggedSets.lastOrNull()
-        val weight = last?.weightKg ?: if (exercise.isAssisted) -20.0 else 20.0
-        val reps = last?.reps ?: parseTargetReps(exercise.targetReps)
-        return SetDraft(
-            weightText = formatWeightInput(weight),
-            repsText = reps.toString(),
-            isWarmup = false
-        )
+        loggedSets: List<WorkoutSetEntity>,
+        previousSets: List<WorkoutSetDto>,
+        overrides: Map<String, Pair<Double, Int>>,
+        extraWorkingRows: Int,
+        pendingWarmups: Int
+    ): List<PlannedSetRow> {
+        val rows = mutableListOf<PlannedSetRow>()
+        val loggedWarmups = loggedSets.filter { it.isWarmup }
+        val loggedWorking = loggedSets.filter { !it.isWarmup }
+        val previousWorking = previousSets.filter { !it.isWarmup }
+
+        val defaultReps = parseTargetReps(exercise.targetReps)
+        val fallbackWeight = loggedWorking.lastOrNull()?.weightKg
+            ?: previousWorking.firstOrNull()?.weightKg
+            ?: if (exercise.isAssisted) -20.0 else 20.0
+
+        var activeAssigned = false
+
+        // 1. Warm-ups completados
+        loggedWarmups.forEachIndexed { idx, ws ->
+            rows += PlannedSetRow(
+                rowKey = "${exercise.exerciseId}_w_done_$idx",
+                label = "W",
+                isWarmup = true,
+                weightKg = ws.weightKg,
+                reps = ws.reps,
+                estimated10RmKg = WorkoutMath.estimate10Rm(ws.weightKg, ws.reps),
+                completed = true,
+                synced = ws.syncStatus == SyncStatus.SYNCED,
+                isActiveRow = false
+            )
+        }
+
+        // 2. Warm-ups pendientes añadidos manualmente
+        for (i in 0 until pendingWarmups) {
+            val key = "${exercise.exerciseId}_w_pending_${loggedWarmups.size + i}"
+            val defaultWarmupWeight = if (exercise.isAssisted) fallbackWeight else (fallbackWeight * 0.6)
+            val roundedWarmup = ((defaultWarmupWeight / 2.5).toInt() * 2.5)
+            val override = overrides[key]
+            val w = override?.first ?: roundedWarmup
+            val r = override?.second ?: 8
+            val isActive = !activeAssigned
+            activeAssigned = true
+            rows += PlannedSetRow(
+                rowKey = key,
+                label = "W",
+                isWarmup = true,
+                weightKg = w,
+                reps = r,
+                estimated10RmKg = WorkoutMath.estimate10Rm(w, r),
+                completed = false,
+                synced = true,
+                isActiveRow = isActive
+            )
+        }
+
+        // 3. Series de trabajo completadas
+        loggedWorking.forEachIndexed { idx, ws ->
+            rows += PlannedSetRow(
+                rowKey = "${exercise.exerciseId}_s_done_$idx",
+                label = (idx + 1).toString(),
+                isWarmup = false,
+                weightKg = ws.weightKg,
+                reps = ws.reps,
+                estimated10RmKg = WorkoutMath.estimate10Rm(ws.weightKg, ws.reps),
+                completed = true,
+                synced = ws.syncStatus == SyncStatus.SYNCED,
+                isActiveRow = false
+            )
+        }
+
+        // 4. Series de trabajo planeadas restantes
+        val totalPlannedWorking = maxOf(exercise.targetSets, loggedWorking.size) + extraWorkingRows
+        for (slot in loggedWorking.size until totalPlannedWorking) {
+            val key = "${exercise.exerciseId}_s_$slot"
+            val prevSlot = previousWorking.getOrNull(slot) ?: previousWorking.lastOrNull()
+            val lastDone = loggedWorking.lastOrNull()
+            val suggestedWeight = lastDone?.weightKg ?: prevSlot?.weightKg ?: fallbackWeight
+            val suggestedReps = lastDone?.reps ?: prevSlot?.reps ?: defaultReps
+            val override = overrides[key]
+            val w = override?.first ?: suggestedWeight
+            val r = override?.second ?: suggestedReps
+            val isActive = !activeAssigned
+            activeAssigned = true
+            rows += PlannedSetRow(
+                rowKey = key,
+                label = (slot + 1).toString(),
+                isWarmup = false,
+                weightKg = w,
+                reps = r,
+                estimated10RmKg = WorkoutMath.estimate10Rm(w, r),
+                completed = false,
+                synced = true,
+                isActiveRow = isActive
+            )
+        }
+
+        return rows
     }
 
     private fun parseTargetReps(targetReps: String): Int {
         val digits = targetReps.takeWhile { it.isDigit() }
         return digits.toIntOrNull()?.coerceAtLeast(1) ?: 10
-    }
-
-    private fun formatWeightInput(value: Double): String {
-        return if (value % 1.0 == 0.0) {
-            value.toInt().toString()
-        } else {
-            String.format(Locale.US, "%.1f", value)
-        }
     }
 
     override fun onCleared() {
@@ -329,18 +432,26 @@ class ActiveWorkoutViewModel(
         super.onCleared()
     }
 
-    private data class UiFlags(
-        val feedback: String?,
-        val finishing: Boolean,
-        val closed: Boolean
-    )
-
     private data class WorkoutDbSnapshot(
         val dayName: String,
         val exercises: List<RoutineDayExerciseEntity>,
         val sets: List<WorkoutSetEntity>,
         val historyList: List<ExerciseHistoryCacheEntity>,
         val pending: Int
+    )
+
+    private data class EditSnapshot(
+        val selectedIndex: Int,
+        val overrides: Map<String, Pair<Double, Int>>,
+        val extraWorking: Map<Long, Int>,
+        val pendingWarmups: Map<Long, Int>
+    )
+
+    private data class FlagsSnapshot(
+        val timer: RestTimerState,
+        val feedback: String?,
+        val finishing: Boolean,
+        val closed: Boolean
     )
 
     class Factory(

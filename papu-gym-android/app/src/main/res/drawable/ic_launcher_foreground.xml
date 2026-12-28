@@ -10,23 +10,23 @@
         android:rotation="-32">
         <!-- Barra central -->
         <path
-            android:fillColor="#F2F4F3"
+            android:fillColor="#E5EAE7"
             android:pathData="M29,51.2h50a2.8,2.8 0 0,1 2.8,2.8v0a2.8,2.8 0 0,1 -2.8,2.8h-50a2.8,2.8 0 0,1 -2.8,-2.8v0a2.8,2.8 0 0,1 2.8,-2.8z" />
         <!-- Disco interno izquierdo -->
         <path
-            android:fillColor="#30D158"
+            android:fillColor="#4A9E74"
             android:pathData="M37,39h5a2.5,2.5 0 0,1 2.5,2.5v25a2.5,2.5 0 0,1 -2.5,2.5h-5a2.5,2.5 0 0,1 -2.5,-2.5v-25a2.5,2.5 0 0,1 2.5,-2.5z" />
         <!-- Disco externo izquierdo -->
         <path
-            android:fillColor="#30D158"
+            android:fillColor="#3D8B64"
             android:pathData="M30.5,43.5h3.5a2,2 0 0,1 2,2v17a2,2 0 0,1 -2,2h-3.5a2,2 0 0,1 -2,-2v-17a2,2 0 0,1 2,-2z" />
         <!-- Disco interno derecho -->
         <path
-            android:fillColor="#30D158"
+            android:fillColor="#4A9E74"
             android:pathData="M66,39h5a2.5,2.5 0 0,1 2.5,2.5v25a2.5,2.5 0 0,1 -2.5,2.5h-5a2.5,2.5 0 0,1 -2.5,-2.5v-25a2.5,2.5 0 0,1 2.5,-2.5z" />
         <!-- Disco externo derecho -->
         <path
-            android:fillColor="#30D158"
+            android:fillColor="#3D8B64"
             android:pathData="M74,43.5h3.5a2,2 0 0,1 2,2v17a2,2 0 0,1 -2,2h-3.5a2,2 0 0,1 -2,-2v-17a2,2 0 0,1 2,-2z" />
     </group>
 </vector>

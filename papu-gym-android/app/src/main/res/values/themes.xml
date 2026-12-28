@@ -2,6 +2,6 @@
 <resources>
 
     <style name="Theme.Papugymandroid" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0B0B0D</item>
+        <item name="android:windowBackground">#0E1012</item>
     </style>
 </resources>

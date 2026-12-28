@@ -1,5 +1,6 @@
 package com.momez.papugym.api.controller;
 
+import com.momez.papugym.api.dto.ExerciseHistoryResponse;
 import com.momez.papugym.api.dto.ExerciseLastSetsResponse;
 import com.momez.papugym.api.service.ExerciseHistoryService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -28,5 +29,14 @@ public class ExerciseController {
             @RequestParam(required = false) Long excludeSessionId
     ) {
         return exerciseHistoryService.getLastSets(id, excludeSessionId);
+    }
+
+    @GetMapping("/{id}/history")
+    @Operation(summary = "Obtiene el historial cronológico y progresión 10RM del ejercicio para gráfica")
+    public ExerciseHistoryResponse getHistory(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "15") int limit
+    ) {
+        return exerciseHistoryService.getExerciseHistory(id, limit);
     }
 }
